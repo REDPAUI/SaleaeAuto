@@ -1,0 +1,25 @@
+syntax = "proto3";
+
+package saleae.example.control;
+
+service CaptureControl {
+  rpc StartCapture(StartCaptureRequest) returns (CaptureStatus);
+  rpc StopCapture(StopCaptureRequest) returns (CaptureStatus);
+  rpc GetStatus(GetStatusRequest) returns (CaptureStatus);
+}
+
+message StartCaptureRequest {
+  string device_id = 1;
+  repeated uint32 digital_channels = 2;
+  uint32 digital_sample_rate = 3;
+  double digital_threshold_volts = 4;
+}
+
+message StopCaptureRequest {}
+message GetStatusRequest {}
+
+message CaptureStatus {
+  string status = 1;
+  string message = 2;
+  string output_dir = 3;
+}

@@ -1,0 +1,15 @@
+#!/bin/bash
+THIS_FILE=`basename "$0"`
+
+# 当前路径
+SHELL_FOLDER=$(cd "$(dirname "$0")";pwd)
+cd "$SHELL_FOLDER"
+
+python3 ./AutoCapture.py
+# $SHELL_FOLDER/.venv/bin/python3 ./AutoCapture.py
+
+
+
+
+# osascript -e 'tell application "Terminal" to close (every window whose name contains "'"$THIS_FILE"'")' &
+# exit

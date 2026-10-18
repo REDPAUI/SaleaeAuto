@@ -1,0 +1,99 @@
+#!/usr/bin/expect
+# 作者：junjie.liu@cygia.com
+# 日前：2025-11-06
+set arg0 [ lindex $argv 0 ]
+puts [exec clear]
+puts [exec clear]
+
+# 获取当前脚本的路径，并规范为绝对路径
+set scriptPath [file normalize [info script]]
+
+# 如果需要获取该脚本所在的目录
+set scriptDir [file dirname $scriptPath]
+cd $scriptDir
+
+puts "当前路径:$scriptDir"
+
+# -------------------------------------------------
+
+
+set user "gdlocal"
+set password "gdlocal"
+set host "127.0.0.1"
+
+set timeout 3
+spawn ssh -o StrictHostKeyChecking=no $user@$host
+
+
+expect "Password"
+send "$password\r"
+ 
+set recordsPath "/Users/gdlocal/Library/Logs/Atlas/active/group1-slot1/system/records.csv"
+while {1} {
+	set timeout 1
+	set start_flag 0
+	set end_flag 0
+	expect {
+	    "*~ gdlocal*" {
+	        # send "grep ,FAIL, $recordsPath\n"
+	        send "cat $recordsPath\n"
+	    }
+	}
+	sleep 2
+	set timeout 0.5
+
+	expect {
+		",,Atlas,VersionFingerprint,RestoreToolsTimestamp," {
+			puts "\n✅正在测试中..."
+			puts [exec /Users/gdlocal/Desktop/SaleaeAuto/.venv/bin/python /Users/gdlocal/Desktop/SaleaeAuto/capture/start_capture.py]
+		}
+	}
+	sleep 0.1
+	expect {
+	    "No such file or directory" {
+	    	puts "\n⌛️等待开始测试..."
+	        puts [exec /Users/gdlocal/Desktop/SaleaeAuto/.venv/bin/python /Users/gdlocal/Desktop/SaleaeAuto/capture/stop_capture.py]
+	    }
+	}
+
+	expect {
+	    "**" {
+	        puts "\n⌛️DETECT FAIL..."
+	        send "grep ,FAIL $recordsPath\n"
+	    }
+	}
+	sleep 0.1
+	expect {
+	    "WirelessPowerRX,Power_0p1C_KminTC,Send-Pingpong_CMD,,,,,,,,FAIL" {
+	        #send "mv /Users/gdlocal/Library/Logs/Atlas/unit-archive /vault/Atlas/FAIL\n"
+	        puts [exec /Users/gdlocal/Desktop/SaleaeAuto/.venv/bin/python /Users/gdlocal/Desktop/SaleaeAuto/capture/stop_capture.py]
+	        exit 1
+	    }
+	}
+	expect {
+	    "Power,Voltage_Check_DeadBattery,Send-Register_TN820_NFCC_CMD,,,,,,,,FAIL" {
+	        #send "mv /Users/gdlocal/Library/Logs/Atlas/unit-archive /vault/Atlas/FAIL\n"
+	        puts [exec /Users/gdlocal/Desktop/SaleaeAuto/.venv/bin/python /Users/gdlocal/Desktop/SaleaeAuto/capture/stop_capture.py]
+	        exit 1
+	    }
+	}
+	expect {
+	    "WirelessPowerRX,Power_0p1C_KminTC,Send-Mahi_ResetTx,,,,,,,,FAIL" {
+	        #send "mv /Users/gdlocal/Library/Logs/Atlas/unit-archive /vault/Atlas/FAIL\n"
+	        puts [exec /Users/gdlocal/Desktop/SaleaeAuto/.venv/bin/python /Users/gdlocal/Desktop/SaleaeAuto/capture/stop_capture.py]
+	        exit 1
+	    }
+	}
+	expect {
+	    "WirelessPowerRX,DUT_Reset_Via_Mahi,Send-Mahi_ResetTx,,,,,,,,FAIL" {
+	        #send "mv /Users/gdlocal/Library/Logs/Atlas/unit-archive /vault/Atlas/FAIL\n"
+	        puts [exec /Users/gdlocal/Desktop/SaleaeAuto/.venv/bin/python /Users/gdlocal/Desktop/SaleaeAuto/capture/stop_capture.py]
+	        exit 1
+	    }
+	}
+}
+
+puts "\n\n\n"
+set timeout -1
+
+interact
