@@ -1,0 +1,287 @@
+# github.com/HugoSmits86/nativewebp v1.3.0
+## explicit; go 1.22.2
+github.com/HugoSmits86/nativewebp
+# github.com/ebitengine/purego v0.11.3
+## explicit; go 1.25.0
+github.com/ebitengine/purego
+github.com/ebitengine/purego/internal/cgo
+github.com/ebitengine/purego/internal/fakecgo
+github.com/ebitengine/purego/internal/strings
+github.com/ebitengine/purego/objc
+# github.com/go-text/typesetting v0.3.5
+## explicit; go 1.19
+github.com/go-text/typesetting/font
+github.com/go-text/typesetting/font/cff
+github.com/go-text/typesetting/font/cff/interpreter
+github.com/go-text/typesetting/font/opentype
+github.com/go-text/typesetting/font/opentype/tables
+github.com/go-text/typesetting/fontscan
+github.com/go-text/typesetting/language
+# github.com/klauspost/cpuid/v2 v2.4.2
+## explicit; go 1.24.0
+github.com/klauspost/cpuid/v2
+github.com/klauspost/cpuid/v2/topology
+# github.com/richardwilkes/canvas v0.3.2
+## explicit; go 1.27
+github.com/richardwilkes/canvas/canvas
+github.com/richardwilkes/canvas/codecs
+github.com/richardwilkes/canvas/codecs/internal/vp8enc
+github.com/richardwilkes/canvas/colorcore
+github.com/richardwilkes/canvas/colorfilter
+github.com/richardwilkes/canvas/contour
+github.com/richardwilkes/canvas/filtercore
+github.com/richardwilkes/canvas/font
+github.com/richardwilkes/canvas/fontmgr
+github.com/richardwilkes/canvas/geom
+github.com/richardwilkes/canvas/gpu
+github.com/richardwilkes/canvas/gpu/gl
+github.com/richardwilkes/canvas/gpu/text
+github.com/richardwilkes/canvas/imagecore
+github.com/richardwilkes/canvas/imagefilter
+github.com/richardwilkes/canvas/internal/memsize
+github.com/richardwilkes/canvas/maskfilter
+github.com/richardwilkes/canvas/path
+github.com/richardwilkes/canvas/patheffect
+github.com/richardwilkes/canvas/pathops
+github.com/richardwilkes/canvas/pdf
+github.com/richardwilkes/canvas/raster
+github.com/richardwilkes/canvas/shaders
+github.com/richardwilkes/canvas/stream
+github.com/richardwilkes/canvas/stroke
+github.com/richardwilkes/canvas/surface
+github.com/richardwilkes/canvas/textblob
+# github.com/richardwilkes/toolbox/v2 v2.22.0
+## explicit; go 1.27.2
+github.com/richardwilkes/toolbox/v2/collection/bitset
+github.com/richardwilkes/toolbox/v2/errs
+github.com/richardwilkes/toolbox/v2/geom
+github.com/richardwilkes/toolbox/v2/i18n
+github.com/richardwilkes/toolbox/v2/tid
+github.com/richardwilkes/toolbox/v2/uti
+github.com/richardwilkes/toolbox/v2/xfilepath
+github.com/richardwilkes/toolbox/v2/xhash
+github.com/richardwilkes/toolbox/v2/xhttp
+github.com/richardwilkes/toolbox/v2/xio
+github.com/richardwilkes/toolbox/v2/xmath
+github.com/richardwilkes/toolbox/v2/xos
+github.com/richardwilkes/toolbox/v2/xreflect
+github.com/richardwilkes/toolbox/v2/xruntime
+github.com/richardwilkes/toolbox/v2/xstrings
+# github.com/richardwilkes/unison v0.121.2
+## explicit; go 1.27.3
+github.com/richardwilkes/unison
+github.com/richardwilkes/unison/accessibility
+github.com/richardwilkes/unison/drag
+github.com/richardwilkes/unison/enums/align
+github.com/richardwilkes/unison/enums/arcsize
+github.com/richardwilkes/unison/enums/behavior
+github.com/richardwilkes/unison/enums/blendmode
+github.com/richardwilkes/unison/enums/blur
+github.com/richardwilkes/unison/enums/check
+github.com/richardwilkes/unison/enums/colorchannel
+github.com/richardwilkes/unison/enums/direction
+github.com/richardwilkes/unison/enums/filltype
+github.com/richardwilkes/unison/enums/filtermode
+github.com/richardwilkes/unison/enums/gradienttype
+github.com/richardwilkes/unison/enums/imgfmt
+github.com/richardwilkes/unison/enums/invertstyle
+github.com/richardwilkes/unison/enums/mipmapmode
+github.com/richardwilkes/unison/enums/mod
+github.com/richardwilkes/unison/enums/paintstyle
+github.com/richardwilkes/unison/enums/patheffect
+github.com/richardwilkes/unison/enums/pathop
+github.com/richardwilkes/unison/enums/pointmode
+github.com/richardwilkes/unison/enums/role
+github.com/richardwilkes/unison/enums/side
+github.com/richardwilkes/unison/enums/slant
+github.com/richardwilkes/unison/enums/spacing
+github.com/richardwilkes/unison/enums/strokecap
+github.com/richardwilkes/unison/enums/strokejoin
+github.com/richardwilkes/unison/enums/thememode
+github.com/richardwilkes/unison/enums/tilemode
+github.com/richardwilkes/unison/enums/trimmode
+github.com/richardwilkes/unison/enums/weight
+github.com/richardwilkes/unison/internal/atspi
+github.com/richardwilkes/unison/internal/cocoa
+github.com/richardwilkes/unison/internal/dbus
+github.com/richardwilkes/unison/internal/f32
+github.com/richardwilkes/unison/internal/pixconv
+github.com/richardwilkes/unison/internal/textunit
+github.com/richardwilkes/unison/internal/w32
+github.com/richardwilkes/unison/internal/w32/uia
+github.com/richardwilkes/unison/internal/x11
+github.com/richardwilkes/unison/secrets
+# github.com/yuin/goldmark v1.8.7
+## explicit; go 1.22
+github.com/yuin/goldmark
+github.com/yuin/goldmark/ast
+github.com/yuin/goldmark/extension
+github.com/yuin/goldmark/extension/ast
+github.com/yuin/goldmark/parser
+github.com/yuin/goldmark/renderer
+github.com/yuin/goldmark/renderer/html
+github.com/yuin/goldmark/text
+github.com/yuin/goldmark/util
+# github.com/zeebo/xxh3 v1.1.0
+## explicit; go 1.22
+github.com/zeebo/xxh3
+# golang.org/x/image v0.47.0
+## explicit; go 1.26.0
+golang.org/x/image/bmp
+golang.org/x/image/ccitt
+golang.org/x/image/draw
+golang.org/x/image/internal/safemath
+golang.org/x/image/math/f64
+golang.org/x/image/riff
+golang.org/x/image/tiff
+golang.org/x/image/tiff/lzw
+golang.org/x/image/vp8
+golang.org/x/image/vp8l
+golang.org/x/image/webp
+# golang.org/x/net v0.62.0
+## explicit; go 1.26.0
+golang.org/x/net/html
+golang.org/x/net/html/atom
+golang.org/x/net/html/charset
+golang.org/x/net/http/httpguts
+golang.org/x/net/http2
+golang.org/x/net/http2/hpack
+golang.org/x/net/idna
+golang.org/x/net/internal/httpcommon
+golang.org/x/net/internal/httpsfv
+golang.org/x/net/internal/timeseries
+golang.org/x/net/trace
+# golang.org/x/sys v0.49.0
+## explicit; go 1.26.0
+golang.org/x/sys/unix
+golang.org/x/sys/windows
+golang.org/x/sys/windows/registry
+# golang.org/x/text v0.43.0
+## explicit; go 1.26.0
+golang.org/x/text/encoding
+golang.org/x/text/encoding/charmap
+golang.org/x/text/encoding/htmlindex
+golang.org/x/text/encoding/internal
+golang.org/x/text/encoding/internal/identifier
+golang.org/x/text/encoding/japanese
+golang.org/x/text/encoding/korean
+golang.org/x/text/encoding/simplifiedchinese
+golang.org/x/text/encoding/traditionalchinese
+golang.org/x/text/encoding/unicode
+golang.org/x/text/internal/language
+golang.org/x/text/internal/language/compact
+golang.org/x/text/internal/tag
+golang.org/x/text/internal/utf8internal
+golang.org/x/text/language
+golang.org/x/text/runes
+golang.org/x/text/secure/bidirule
+golang.org/x/text/transform
+golang.org/x/text/unicode/bidi
+golang.org/x/text/unicode/norm
+# google.golang.org/genproto/googleapis/rpc v0.0.0-20260817212433-ac3dfec99bb1
+## explicit; go 1.25.0
+google.golang.org/genproto/googleapis/rpc/status
+# google.golang.org/grpc v1.85.0
+## explicit; go 1.26.0
+google.golang.org/grpc
+google.golang.org/grpc/attributes
+google.golang.org/grpc/backoff
+google.golang.org/grpc/balancer
+google.golang.org/grpc/balancer/base
+google.golang.org/grpc/balancer/endpointsharding
+google.golang.org/grpc/balancer/grpclb/state
+google.golang.org/grpc/balancer/pickfirst
+google.golang.org/grpc/balancer/pickfirst/internal
+google.golang.org/grpc/balancer/roundrobin
+google.golang.org/grpc/binarylog/grpc_binarylog_v1
+google.golang.org/grpc/channelz
+google.golang.org/grpc/codes
+google.golang.org/grpc/connectivity
+google.golang.org/grpc/credentials
+google.golang.org/grpc/credentials/insecure
+google.golang.org/grpc/encoding
+google.golang.org/grpc/encoding/internal
+google.golang.org/grpc/encoding/proto
+google.golang.org/grpc/experimental/balancer/weight
+google.golang.org/grpc/experimental/stats
+google.golang.org/grpc/grpclog
+google.golang.org/grpc/grpclog/internal
+google.golang.org/grpc/internal
+google.golang.org/grpc/internal/backoff
+google.golang.org/grpc/internal/balancer/gracefulswitch
+google.golang.org/grpc/internal/balancerload
+google.golang.org/grpc/internal/binarylog
+google.golang.org/grpc/internal/buffer
+google.golang.org/grpc/internal/channelz
+google.golang.org/grpc/internal/credentials
+google.golang.org/grpc/internal/envconfig
+google.golang.org/grpc/internal/grpclog
+google.golang.org/grpc/internal/grpcsync
+google.golang.org/grpc/internal/grpcutil
+google.golang.org/grpc/internal/idle
+google.golang.org/grpc/internal/mem
+google.golang.org/grpc/internal/metadata
+google.golang.org/grpc/internal/pretty
+google.golang.org/grpc/internal/proxyattributes
+google.golang.org/grpc/internal/resolver
+google.golang.org/grpc/internal/resolver/delegatingresolver
+google.golang.org/grpc/internal/resolver/dns
+google.golang.org/grpc/internal/resolver/dns/internal
+google.golang.org/grpc/internal/resolver/passthrough
+google.golang.org/grpc/internal/resolver/unix
+google.golang.org/grpc/internal/serviceconfig
+google.golang.org/grpc/internal/stats
+google.golang.org/grpc/internal/status
+google.golang.org/grpc/internal/syscall
+google.golang.org/grpc/internal/transport
+google.golang.org/grpc/internal/transport/internal
+google.golang.org/grpc/internal/transport/networktype
+google.golang.org/grpc/internal/transport/readyreader
+google.golang.org/grpc/keepalive
+google.golang.org/grpc/mem
+google.golang.org/grpc/metadata
+google.golang.org/grpc/peer
+google.golang.org/grpc/resolver
+google.golang.org/grpc/resolver/dns
+google.golang.org/grpc/serviceconfig
+google.golang.org/grpc/stats
+google.golang.org/grpc/status
+google.golang.org/grpc/tap
+# google.golang.org/protobuf v1.36.12
+## explicit; go 1.23
+google.golang.org/protobuf/encoding/protojson
+google.golang.org/protobuf/encoding/prototext
+google.golang.org/protobuf/encoding/protowire
+google.golang.org/protobuf/internal/descfmt
+google.golang.org/protobuf/internal/descopts
+google.golang.org/protobuf/internal/detrand
+google.golang.org/protobuf/internal/editiondefaults
+google.golang.org/protobuf/internal/encoding/defval
+google.golang.org/protobuf/internal/encoding/json
+google.golang.org/protobuf/internal/encoding/messageset
+google.golang.org/protobuf/internal/encoding/tag
+google.golang.org/protobuf/internal/encoding/text
+google.golang.org/protobuf/internal/errors
+google.golang.org/protobuf/internal/filedesc
+google.golang.org/protobuf/internal/filetype
+google.golang.org/protobuf/internal/flags
+google.golang.org/protobuf/internal/genid
+google.golang.org/protobuf/internal/impl
+google.golang.org/protobuf/internal/order
+google.golang.org/protobuf/internal/pragma
+google.golang.org/protobuf/internal/protolazy
+google.golang.org/protobuf/internal/set
+google.golang.org/protobuf/internal/strs
+google.golang.org/protobuf/internal/version
+google.golang.org/protobuf/proto
+google.golang.org/protobuf/protoadapt
+google.golang.org/protobuf/reflect/protoreflect
+google.golang.org/protobuf/reflect/protoregistry
+google.golang.org/protobuf/runtime/protoiface
+google.golang.org/protobuf/runtime/protoimpl
+google.golang.org/protobuf/types/known/anypb
+google.golang.org/protobuf/types/known/durationpb
+google.golang.org/protobuf/types/known/timestamppb
+# gopkg.in/yaml.v3 v3.0.1
+## explicit
+gopkg.in/yaml.v3

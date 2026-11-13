@@ -1,14 +1,17 @@
-# Build and Release Folders
-bin-debug/
-bin-release/
-[Oo]bj/
-[Bb]in/
+# Build and release outputs
+/capture-controller/dist/
+/capture-controller/logs/
+/capture-controller/captures/
+/capture-controller/*.exe
+/capture-controller/config.yaml
 
-# Other files and folders
-.settings/
-
-# macOS
+# OS
 .DS_Store
+Thumbs.db
+
+# Editors
+.idea/
+.vscode/
 
 # Python
 __pycache__/
@@ -16,12 +19,8 @@ __pycache__/
 .venv/
 venv/
 
-# Executables
-*.swf
-*.air
-*.ipa
-*.apk
-
-# Project files, i.e. `.project`, `.actionScriptProperties` and `.flexProperties`
-# should NOT be excluded as they contain compiler settings and other important
-# information for Eclipse / Flash Builder.
+# Go workspace
+go.work
+go.work.sum
+/capture-controller/configs/logs/
+/capture-controller/configs/captures/

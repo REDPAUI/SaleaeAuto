@@ -1,81 +1,66 @@
-# 双击打开AutoCapture运行AutoCapture.py
+# Saleae Auto
 
-> **AutoCapture.py为检测测试log开始和停止及运行脚本**
+Saleae Logic 2 自动抓波工具
 
-# 如果提示异常已损坏执行下面命令
+## 当前实现
 
-```sh
-xattr -cr /you/path/SaleaeAuto
-```
+`capture-controller/` 是当前的单一应用：
 
-
-
-------
-
-
-
-# Saleae Logic 2 离线采集工具
-
-本项目用于在 Intel 或 Apple Silicon Mac 的 Python 3.11 环境中离线调用 Saleae Logic 2 Automation API。Intel 方案支持 macOS 10.15 Catalina，ARM64 方案用于 Apple Silicon macOS 11 及以上系统。
+- Go + Unison 桌面 GUI，暗色多页面控制台。
+- 同一个可执行文件提供 GUI、常驻服务和 `start / stop / status / devices` CLI。
+- 通过官方 `saleae.proto` 连接 Logic 2 Automation Server（默认 `127.0.0.1:10430`）。
+- 支持 Looping / Timer / Digital Trigger 三种采集模式。
+- 支持数字/模拟通道网格、官方采样率档位、阈值、裁剪、毛刺过滤和内存缓冲设置。
+- 无硬件时可使用 `--mock` 完整验证 GUI、配置、状态机、CLI 和 HTTP。
+- 静态编译，依赖已 vendor，可离线构建。
+- Windows 发布为单个 `capture-controller.exe`；macOS 提供 arm64 / x86_64 `.app`。
 
 ## 快速开始
 
-首次使用时，在项目根目录执行：
+```powershell
+cd capture-controller
+go test ./...
+go build -mod=vendor -o capture-controller.exe ./cmd/capture-controller
 
-```bash
-./setup_offline.command
+# Mock 模式，无硬件
+.\capture-controller.exe --mock
+
+# 或只用内置 CLI
+.\capture-controller.exe start --mock
+.\capture-controller.exe status
+.\capture-controller.exe stop --save .\captures\wave.sal
 ```
 
-运行定时采集示例：
+连接真实设备前，请安装 Logic 2，并在 Preferences 中启用 **Automation Server**
+（默认端口 10430）。
 
-```bash
-./run_example.command
+## 发布打包
+
+```powershell
+cd capture-controller
+
+# Windows：只生成 capture-controller.exe
+.\scripts\package-app.ps1
+
+# macOS：生成 arm64 / x86_64 两个 .app
+python .\scripts\package-macos.py
 ```
 
-使用两个独立脚本控制采集：
-
-```bash
-./.venv/bin/python capture/start_capture.py
-./.venv/bin/python capture/stop_capture.py
-```
-
-运行前必须启动 Logic 2，并在软件设置中开启 Automation API，默认端口为 `10430`。
-
-## 目录结构
-
-```text
-saleae/
-├── README.md                    项目总览和快速命令
-├── setup_offline.command        创建离线 Python 虚拟环境
-├── run_example.command          运行定时采集示例
-├── verify_offline.py            安装后的环境自检
-├── capture/                     外部开始/停止控制功能
-│   ├── start_capture.py         启动后台采集
-│   ├── stop_capture.py          停止采集并等待导出完成
-│   ├── _capture_worker.py       内部后台采集进程
-│   └── capture_control.py       进程状态和控制文件管理
-├── examples/                    可直接阅读和修改的示例
-│   ├── timed_capture.py         定时停止采集示例
-│   ├── manual_capture.py        按回车停止采集示例
-│   └── grpc/                    两种 gRPC 控制示例
-├── offline/                     目标电脑所需的离线 Python 包
-│   ├── requirements.txt         固定依赖版本
-│   ├── wheelhouse-x86_64/       Intel macOS wheel 和校验文件
-│   └── wheelhouse-arm64/        Apple Silicon wheel 和校验文件
-├── vendor/                      第三方 Saleae Automation API 源码
-└── docs/                        中文安装和功能文档
-```
+构建产物在 `capture-controller/dist/`，该目录不会提交到 git。
 
 ## 文档
 
-- [离线安装说明](docs/离线安装说明.md)
-- [Apple Silicon ARM64 说明](docs/Apple-Silicon-ARM64离线说明.md)
-- [采集控制说明](docs/采集控制说明.md)
-- [gRPC 示例说明](examples/grpc/README.md)
+- [使用说明与功能](capture-controller/README.md)
+- [HTTP API](capture-controller/docs/API.md)
+- [部署与离线运行](capture-controller/docs/DEPLOYMENT.md)
+- [已知限制](capture-controller/docs/LIMITATIONS.md)
+- [编译与测试记录](capture-controller/docs/BUILD-LOG.md)
 
-## 注意事项
+## 分支说明
 
-- 不要复制其他电脑生成的 `.venv`，应在目标 Mac 上运行 `setup_offline.command`。
-- 安装脚本会自动检测 `x86_64` 或 `arm64`，并选择对应的离线 wheelhouse。
-- 示例默认使用 Logic Pro 16 演示设备 `F4241`。连接真实设备时，请修改对应示例或 `capture/_capture_worker.py` 中的 `device_id`。
-- `.saleae_capture_control/`、`.venv/` 和 `external-output-*` 均为运行时生成内容。
+- `develop`：Go 重写版，当前开发线。
+- `master`：旧的 Python + Logic 2 Automation API 实现，保留作参考。
+
+## License
+
+MIT
