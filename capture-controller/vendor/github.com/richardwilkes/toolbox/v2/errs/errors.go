@@ -1,0 +1,327 @@
+// Copyright (c) 2016-2026 by Richard A. Wilkes. All rights reserved.
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, version 2.0. If a copy of the MPL was not distributed with
+// this file, You can obtain one at http://mozilla.org/MPL/2.0/.
+//
+// This Source Code Form is "Incompatible With Secondary Licenses", as
+// defined by the Mozilla Public License, version 2.0.
+
+// Package errs provides an error type that records a stack trace with source locations and any nested causes.
+package errs
+
+import (
+	"errors"
+	"fmt"
+	"log/slog"
+	"runtime"
+	"strings"
+
+	"github.com/richardwilkes/toolbox/v2/xreflect"
+	"github.com/richardwilkes/toolbox/v2/xruntime"
+)
+
+var (
+	_ ErrorWrapper   = &Error{}
+	_ StackError     = &Error{}
+	_ fmt.Formatter  = &Error{}
+	_ slog.LogValuer = &Error{}
+)
+
+// ErrorWrapper contains methods for interacting with the wrapped errors.
+type ErrorWrapper interface {
+	error
+	Count() int
+	WrappedErrors() []error
+}
+
+// StackError contains methods for accessing the message and stack trace.
+type StackError interface {
+	error
+	Message() string
+	Detail() string
+	StackTrace() string
+}
+
+// Error holds the detailed error message.
+type Error struct {
+	cause   error
+	next    *Error
+	message string
+	stack   []uintptr
+	wrapped bool
+}
+
+// CloneWithPrefixMessage clones this error and adds a prefix to its message.
+func (e *Error) CloneWithPrefixMessage(prefix string) error {
+	revised := *e
+	revised.message = prefix + revised.message
+	return &revised
+}
+
+// Wrap an error in a detailed error. A nil cause, or one whose chain already holds an *Error, is returned as-is.
+func Wrap(cause error) error {
+	if xreflect.IsNil(cause) {
+		return nil
+	}
+	var errorPtr *Error
+	if errors.As(cause, &errorPtr) {
+		return cause
+	}
+	return &Error{
+		message: cause.Error(),
+		stack:   callStack(),
+		cause:   cause,
+		wrapped: true,
+	}
+}
+
+// WrapTyped wraps an error in a detailed error, returned as an *Error. A nil cause, or one that is itself an *Error, is
+// returned as-is; unlike Wrap, an error that merely wraps an *Error is wrapped again.
+func WrapTyped(cause error) *Error {
+	if xreflect.IsNil(cause) {
+		return nil
+	}
+	// A deeper wrapped *Error is deliberately not looked for, since the error must be wrapped again to return an *Error
+	// without losing information.
+	//nolint:errorlint // See note above
+	if err, ok := cause.(*Error); ok {
+		return err
+	}
+	return &Error{
+		message: cause.Error(),
+		stack:   callStack(),
+		cause:   cause,
+		wrapped: true,
+	}
+}
+
+// New creates a new detailed error with the 'message'.
+func New(message string) *Error {
+	return &Error{
+		message: message,
+		stack:   callStack(),
+	}
+}
+
+// Newf creates a new detailed error using fmt.Sprintf() to format the message.
+func Newf(format string, v ...any) *Error {
+	return New(fmt.Sprintf(format, v...))
+}
+
+// NewWithCause creates a new detailed error with the 'message' and underlying 'cause'.
+func NewWithCause(message string, cause error) *Error {
+	return &Error{
+		message: message,
+		stack:   callStack(),
+		cause:   cause,
+	}
+}
+
+// NewWithCausef creates a new detailed error with an underlying 'cause' and using fmt.Sprintf() to format the message.
+func NewWithCausef(cause error, format string, v ...any) *Error {
+	return NewWithCause(fmt.Sprintf(format, v...), cause)
+}
+
+// Append one or more errors to an existing error. err may be nil.
+func Append(err error, errs ...error) *Error {
+	//nolint:errorlint // Explicitly only want to look at this exact error and not things wrapped inside it
+	switch e := err.(type) {
+	case *Error:
+		var root *Error
+		if !e.empty() {
+			root = e
+			for e.next != nil {
+				e = e.next
+			}
+		} else {
+			e = nil
+		}
+		for _, one := range errs {
+			var next *Error
+			//nolint:errorlint // Explicitly only want to look at this exact error and not things wrapped inside it
+			switch typedErr := one.(type) {
+			case *Error:
+				if !typedErr.empty() {
+					n := *typedErr
+					localRoot := &n
+					next = localRoot
+					for next.next != nil {
+						copied := *next.next
+						next.next = &copied
+						next = next.next
+					}
+					next = localRoot
+				}
+			default:
+				if typedErr != nil {
+					next = &Error{
+						message: typedErr.Error(),
+						stack:   callStack(),
+						cause:   typedErr,
+						wrapped: true,
+					}
+				}
+			}
+			if next != nil {
+				if e == nil {
+					root = next
+				} else {
+					e.next = next
+				}
+				e = next
+			}
+		}
+		return root
+	default:
+		if e == nil {
+			if len(errs) == 0 {
+				return nil
+			}
+			return Append(errs[0], errs[1:]...)
+		}
+		return Append(WrapTyped(e), errs...)
+	}
+}
+
+func callStack() []uintptr {
+	var pcs [128]uintptr
+	n := runtime.Callers(3, pcs[:])
+	cs := make([]uintptr, n)
+	copy(cs, pcs[:n])
+	return cs
+}
+
+// Count returns the number of contained errors, not including causes.
+func (e *Error) Count() int {
+	count := 0
+	err := e
+	for err != nil {
+		if !err.empty() {
+			count++
+		}
+		err = err.next
+	}
+	return count
+}
+
+// Message returns this error's message, or a list of all the messages if multiple errors were appended.
+func (e *Error) Message() string {
+	if e.next == nil {
+		return e.message
+	}
+	var buffer strings.Builder
+	fmt.Fprintf(&buffer, "Multiple (%d) errors occurred:", e.Count())
+	err := e
+	for err != nil {
+		buffer.WriteString("\n- ")
+		buffer.WriteString(err.message)
+		err = err.next
+	}
+	return buffer.String()
+}
+
+// Error implements the error interface.
+func (e *Error) Error() string {
+	return e.Detail()
+}
+
+// Detail returns the message, the call stack, and any chained causes. When multiple errors were accumulated via
+// Append(), only the first error's stack trace and cause are included.
+func (e *Error) Detail() string {
+	msg := e.Message()
+	stack := e.StackTrace()
+	switch {
+	case msg == "" && stack == "":
+		return "<no detail>"
+	case msg == "":
+		return stack
+	case stack == "":
+		return msg
+	default:
+		return msg + "\n" + stack
+	}
+}
+
+// StackTrace returns the stack trace portion of the message, including any chained causes.
+func (e *Error) StackTrace() string {
+	var buffer strings.Builder
+	stack := strings.Join(xruntime.PCsToStackTrace(e.stack), "\n    ")
+	if stack != "" {
+		buffer.WriteString("    ")
+	}
+	buffer.WriteString(stack)
+	if e.cause != nil && !e.wrapped {
+		if buffer.Len() != 0 {
+			buffer.WriteByte('\n')
+		}
+		buffer.WriteString("  Caused by: ")
+		//nolint:errorlint // Explicitly only want to look at this exact error and not things wrapped inside it
+		if detailed, ok := e.cause.(*Error); ok {
+			buffer.WriteString(detailed.Detail())
+		} else {
+			buffer.WriteString(e.cause.Error())
+		}
+	}
+	return buffer.String()
+}
+
+// RawStackTrace returns the raw call stack pointers for the first error within this error.
+func (e *Error) RawStackTrace() []uintptr {
+	return e.stack
+}
+
+// ErrorOrNil returns this error, or nil if it is empty.
+func (e *Error) ErrorOrNil() error {
+	if e.empty() {
+		return nil
+	}
+	return e
+}
+
+func (e *Error) empty() bool {
+	return e == nil || (e.message == "" && e.stack == nil && e.cause == nil && e.next == nil)
+}
+
+// WrappedErrors returns a detached copy of each contained error.
+func (e *Error) WrappedErrors() []error {
+	result := make([]error, 0, e.Count())
+	err := e
+	for err != nil {
+		eCopy := *err
+		eCopy.next = nil
+		result = append(result, &eCopy)
+		err = err.next
+	}
+	return result
+}
+
+// Unwrap implements errors.Unwrap and returns the underlying cause, if any.
+func (e *Error) Unwrap() error {
+	return e.cause
+}
+
+// Format implements the fmt.Formatter interface.
+//
+// Supported formats:
+//   - "%s"  Just the message
+//   - "%q"  Just the message, but quoted
+//   - "%v"  The message plus a stack trace
+func (e *Error) Format(state fmt.State, verb rune) {
+	switch verb {
+	case 'v':
+		_, _ = state.Write([]byte(e.Detail()))
+	case 's':
+		_, _ = state.Write([]byte(e.Message()))
+	case 'q':
+		_, _ = fmt.Fprintf(state, "%q", e.Message())
+	}
+}
+
+// LogValue implements the slog.LogValuer interface.
+func (e *Error) LogValue() slog.Value {
+	return slog.GroupValue(
+		slog.String("error", e.Message()),
+		slog.Any(StackTraceKey, &stackValue{err: e}),
+	)
+}

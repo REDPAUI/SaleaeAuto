@@ -1,0 +1,26 @@
+# Build and release outputs
+/capture-controller/dist/
+/capture-controller/logs/
+/capture-controller/captures/
+/capture-controller/*.exe
+/capture-controller/config.yaml
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editors
+.idea/
+.vscode/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Go workspace
+go.work
+go.work.sum
+/capture-controller/configs/logs/
+/capture-controller/configs/captures/

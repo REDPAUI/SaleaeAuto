@@ -1,0 +1,198 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"github.com/w52bai/saleae-auto/capture-controller/internal/calibration"
+	"github.com/w52bai/saleae-auto/capture-controller/internal/config"
+	"github.com/w52bai/saleae-auto/capture-controller/internal/core"
+	"github.com/w52bai/saleae-auto/capture-controller/internal/logging"
+	"github.com/w52bai/saleae-auto/capture-controller/internal/saleae"
+)
+
+// Client is the HTTP client used by the GUI and CLI.
+type Client struct {
+	BaseURL string
+	HTTP    *http.Client
+}
+
+// NewClient builds a client for host:port or an http:// URL.
+func NewClient(address string) *Client {
+	base := strings.TrimRight(address, "/")
+	if !strings.Contains(base, "://") {
+		base = "http://" + base
+	}
+	return &Client{
+		BaseURL: base,
+		// Timeouts are applied per call through contexts, because stopping a
+		// capture can legitimately take minutes while the .sal file is saved.
+		HTTP: &http.Client{},
+	}
+}
+
+// HTTPError is a normalized error response.
+type HTTPError struct {
+	Status  int
+	Code    string
+	Message string
+}
+
+func (e *HTTPError) Error() string {
+	return fmt.Sprintf("%s（HTTP %d，%s）", e.Message, e.Status, e.Code)
+}
+
+// Health reports the service status.
+type Health struct {
+	Status  string `json:"status"`
+	Version string `json:"version"`
+	Mock    bool   `json:"mock"`
+	State   string `json:"state"`
+}
+
+// Health pings the service.
+func (c *Client) Health(ctx context.Context) (Health, error) {
+	var out Health
+	err := c.do(ctx, http.MethodGet, "/api/v1/health", nil, &out)
+	return out, err
+}
+
+// Status returns the controller snapshot.
+func (c *Client) Status(ctx context.Context) (core.Status, error) {
+	var out core.Status
+	err := c.do(ctx, http.MethodGet, "/api/v1/capture/status", nil, &out)
+	return out, err
+}
+
+// Devices returns the current device list.
+func (c *Client) Devices(ctx context.Context) ([]saleae.Device, error) {
+	var out struct {
+		Devices []saleae.Device `json:"devices"`
+	}
+	err := c.do(ctx, http.MethodGet, "/api/v1/devices", nil, &out)
+	return out.Devices, err
+}
+
+// RefreshDevices asks the service to re-read the device list.
+func (c *Client) RefreshDevices(ctx context.Context) ([]saleae.Device, error) {
+	var out struct {
+		Devices []saleae.Device `json:"devices"`
+	}
+	err := c.do(ctx, http.MethodPost, "/api/v1/devices/refresh", map[string]any{}, &out)
+	return out.Devices, err
+}
+
+// Start begins a capture using the service's active configuration.
+func (c *Client) Start(ctx context.Context) (core.Status, error) {
+	var out core.Status
+	err := c.do(ctx, http.MethodPost, "/api/v1/capture/start", map[string]any{}, &out)
+	return out, err
+}
+
+// StartWithConfig applies cfg and then starts a capture.
+func (c *Client) StartWithConfig(ctx context.Context, cfg config.Config) (core.Status, error) {
+	var out core.Status
+	err := c.do(ctx, http.MethodPost, "/api/v1/capture/start", map[string]any{"config": cfg}, &out)
+	return out, err
+}
+
+// Stop stops the active capture and saves it.
+func (c *Client) Stop(ctx context.Context, savePath string) (core.Status, error) {
+	var out core.Status
+	err := c.do(ctx, http.MethodPost, "/api/v1/capture/stop", map[string]any{"save_path": savePath}, &out)
+	return out, err
+}
+
+// Config fetches the active configuration.
+func (c *Client) Config(ctx context.Context) (config.Config, error) {
+	var out config.Config
+	err := c.do(ctx, http.MethodGet, "/api/v1/config", nil, &out)
+	return out, err
+}
+
+// PutConfig validates and applies a configuration.
+func (c *Client) PutConfig(ctx context.Context, cfg config.Config) (config.Config, error) {
+	var out config.Config
+	err := c.do(ctx, http.MethodPut, "/api/v1/config", cfg, &out)
+	return out, err
+}
+
+// Connect asks the service to connect to an automation server.
+func (c *Client) Connect(ctx context.Context, address string) (core.Status, error) {
+	var out core.Status
+	err := c.do(ctx, http.MethodPost, "/api/v1/connect", map[string]any{"address": address}, &out)
+	return out, err
+}
+
+// Logs returns entries newer than since, plus the newest sequence number.
+func (c *Client) Logs(ctx context.Context, since uint64) ([]logging.Entry, uint64, error) {
+	var out struct {
+		Entries []logging.Entry `json:"entries"`
+		LastSeq uint64          `json:"last_seq"`
+	}
+	err := c.do(ctx, http.MethodGet, "/api/v1/logs?since="+strconv.FormatUint(since, 10), nil, &out)
+	return out.Entries, out.LastSeq, err
+}
+
+// Calibration scans the given directories, or the platform defaults when empty.
+func (c *Client) Calibration(ctx context.Context, dirs []string) (calibration.Report, error) {
+	query := url.Values{}
+	for _, d := range dirs {
+		query.Add("dir", d)
+	}
+	path := "/api/v1/calibration"
+	if len(query) > 0 {
+		path += "?" + query.Encode()
+	}
+	var out calibration.Report
+	err := c.do(ctx, http.MethodGet, path, nil, &out)
+	return out, err
+}
+
+func (c *Client) do(ctx context.Context, method, path string, in, out any) error {
+	var body io.Reader
+	if in != nil {
+		data, err := json.Marshal(in)
+		if err != nil {
+			return fmt.Errorf("序列化请求失败: %w", err)
+		}
+		body = bytes.NewReader(data)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.BaseURL+path, body)
+	if err != nil {
+		return fmt.Errorf("构造请求失败: %w", err)
+	}
+	if in != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return fmt.Errorf("请求服务 %s 失败: %w", c.BaseURL, err)
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	if err != nil {
+		return fmt.Errorf("读取响应失败: %w", err)
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		var eb errorBody
+		if json.Unmarshal(data, &eb) == nil && eb.Error.Message != "" {
+			return &HTTPError{Status: resp.StatusCode, Code: eb.Error.Code, Message: eb.Error.Message}
+		}
+		return &HTTPError{Status: resp.StatusCode, Code: "http_error", Message: strings.TrimSpace(string(data))}
+	}
+	if out == nil {
+		return nil
+	}
+	if err = json.Unmarshal(data, out); err != nil {
+		return fmt.Errorf("解析响应失败: %w", err)
+	}
+	return nil
+}

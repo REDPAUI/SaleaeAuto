@@ -1,0 +1,14 @@
+/tools
+/logs
+/go.work
+/go.work.sum
+/example
+/example.exe
+/notes.md
+/simd-bench-results
+/simd-bench-results.tgz
+/plan.md
+/issues.md
+/progress.md
+/RELEASE_NOTES.md
+/redundant-tests.md
