@@ -1,7 +1,6 @@
 # Saleae Auto
 
-Saleae Logic 2 自动抓波工具。当前 `develop` 分支是 Go 重写版，旧的 Python 3.11
-实现保留在 `master` 分支。
+Saleae Logic 2 自动抓波工具
 
 ## 当前实现
 
