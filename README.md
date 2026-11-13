@@ -56,11 +56,6 @@ python .\scripts\package-macos.py
 - [已知限制](capture-controller/docs/LIMITATIONS.md)
 - [编译与测试记录](capture-controller/docs/BUILD-LOG.md)
 
-## 分支说明
-
-- `develop`：Go 重写版，当前开发线。
-- `master`：旧的 Python + Logic 2 Automation API 实现，保留作参考。
-
 ## License
 
 MIT
