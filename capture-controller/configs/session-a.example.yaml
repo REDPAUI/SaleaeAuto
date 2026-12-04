@@ -1,0 +1,82 @@
+# capture-controller 默认配置
+# 这是本工具自定义的 YAML 结构，不是 Saleae 原生配置格式。
+version: 1
+
+logic2:
+  # Logic 2 GUI Automation Server 的 gRPC 地址（Logic 2 默认端口 10430）
+  address: "127.0.0.1:10430"
+  # 留空表示自动选择第一个物理设备（没有物理设备时使用模拟设备）
+  device_id: "F4241"
+
+capture:
+  # manual（Looping）| timed（Timer）| digital_trigger（Trigger）
+  mode: "manual"
+  # 仅 Timer 模式使用
+  duration_seconds: 300
+  # 采集缓冲上限（MB）
+  buffer_size_mb: 4096
+  # 只保留最后 N 秒（0 = 不裁剪）
+  trim_data_seconds: 0
+
+  digital:
+    sample_rate: 6250000
+    # Logic Pro 8/16 支持 1.2 / 1.8 / 3.3；Logic 8 请填 0
+    threshold_volts: 3.3
+    # 软件毛刺过滤脉宽（秒），0 = 关闭，作用于所有已启用的数字通道
+    glitch_filter_seconds: 0
+    channels:
+      - {index: 0,  enabled: true,  name: "SPI_CLK"}
+      - {index: 1,  enabled: true,  name: "SPI_MOSI"}
+      - {index: 2,  enabled: true,  name: "SPI_MISO"}
+      - {index: 3,  enabled: true,  name: "SPI_CS"}
+      - {index: 4,  enabled: true,  name: "UART_TX"}
+      - {index: 5,  enabled: true,  name: "UART_RX"}
+      - {index: 6,  enabled: false, name: "RESET"}
+      - {index: 7,  enabled: false, name: "IRQ"}
+      - {index: 8,  enabled: false, name: "D8"}
+      - {index: 9,  enabled: false, name: "D9"}
+      - {index: 10, enabled: false, name: "D10"}
+      - {index: 11, enabled: false, name: "D11"}
+      - {index: 12, enabled: false, name: "D12"}
+      - {index: 13, enabled: false, name: "D13"}
+      - {index: 14, enabled: false, name: "D14"}
+      - {index: 15, enabled: false, name: "D15"}
+
+  analog:
+    # 启用模拟通道时必须设置（Logic Pro 8/16 最大 50 MHz，Logic 8 最大 10 MHz）
+    sample_rate: 1562500
+    channels:
+      - {index: 0, enabled: true,  name: "VCC_MON"}
+      - {index: 1, enabled: true,  name: "TEMP_SENSE"}
+      - {index: 2, enabled: true,  name: "ADC_REF"}
+      - {index: 3, enabled: false, name: "A3"}
+      - {index: 4, enabled: false, name: "A4"}
+      - {index: 5, enabled: false, name: "A5"}
+      - {index: 6, enabled: false, name: "A6"}
+      - {index: 7, enabled: false, name: "A7"}
+
+  trigger:
+    # rising | falling | pulse_high | pulse_low
+    type: "rising"
+    channel_index: 0
+    after_trigger_seconds: 0
+    min_pulse_width_seconds: 0
+    max_pulse_width_seconds: 0
+    # 联动通道条件可通过 YAML 设置（界面暂不编辑）
+    linked_channels: []
+
+output:
+  # 相对路径以配置文件所在目录为基准
+  directory: "../captures/DUT-A"
+  # {timestamp} 会替换为 20060102_150405
+  filename: "DUT-A_{timestamp}.sal"
+  auto_save: true
+  overwrite: false
+
+api:
+  # 仅允许本机回环地址
+  address: "127.0.0.1:8765"
+
+logging:
+  level: "info"          # debug | info | warn | error
+  directory: "../logs"
