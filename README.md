@@ -1,82 +1,122 @@
-# Saleae Auto
+# Saleae 自动抓波控制器
 
-Saleae Logic 2 自动抓波工具。`develop` 分支是 Go 重写的桌面应用 + 控制器；
-旧的 Python / Unison 实现保留在 `master` 分支。
+面向 Saleae Logic 2 的桌面采集工具，用于快速配置数字/模拟通道、设置采样率和
+触发条件，并把采集结果保存为 `.sal` 文件。支持 Logic 2 桌面自动化和 Headless
+多设备采集。
 
-## 结构
+## 支持环境
 
-- `desktop/` — Energy WV（macOS）+ 纯 Go WebView2（Windows）桌面壳，
-  共享 HTML/CSS/JS 界面；详细说明见 `desktop/README.md`。
-- `capture-controller/` — 常驻控制器、HTTP API、CLI、多设备会话与校准。
-- `docs/` — [架构](docs/ARCHITECTURE.md)、[开发](docs/DEVELOPMENT.md)、
-  [构建](docs/BUILD.md)、[接口](docs/API.md)、[代码索引](docs/INDEX.md)。
-- `AGENTS.md` — 后续 AI/开发者必须遵守的修改与验证规范。
-- [CHANGELOG.md](CHANGELOG.md) — 工程化重构与发布变更记录。
+| 平台 | 要求 |
+| --- | --- |
+| Windows | Windows 10/11，x64 或 ARM64；Microsoft Edge WebView2 Runtime（Windows 11 和多数 Windows 10 已自带） |
+| macOS | Intel macOS 10.15 及以上，或 Apple Silicon macOS 11 及以上 |
 
-## 功能
+支持的设备包括 Logic Pro 16、Logic Pro 8 和 Logic 8。Headless 模式可同时
+采集最多 4 台设备。
 
-- Logic 2 GUI Automation Server 或 headless `logic_automation_server` 两种模式。
-- 数字/模拟通道、官方采样率、阈值、毛刺过滤、触发和输出配置。
-- Headless `serve --multi sessions.yaml` 多设备采集，最多 4 台，每台独立 YAML
-  与 `.sal`，支持逐设备修改配置。
-- 离线校准文件检查与部署：仅使用官方原始 `.cal`，命名为
-  `<十进制设备ID>-1.cal`；macOS 目录为
-  `~/Library/Application Support/LogicAutomation/calibration/`。
-  Windows/Linux 默认目录未确认，需显式指定。
-- 终端可控制应用已拉起的服务：
+## 主要功能
 
-```powershell
-& $CLI start
-& $CLI stop
-& $CLI stop --save ".\captures\terminal.sal"
-```
+- 连接 Logic 2 桌面版，或使用 `logic_automation_server` Headless 服务。
+- 配置数字和模拟通道、官方采样率、数字阈值、触发条件和毛刺过滤。
+- 支持 Looping、Timer、数字触发三种采集方式。
+- 多设备模式：每台设备使用独立配置和输出文件，最多 4 台。
+- 自动保存为 `.sal`，也可在自动化页面复制终端/HTTP 控制命令。
+- 支持离线校准文件检查，适配没有网络或不能安装额外联网组件的环境。
 
-Headless 多设备使用 `--session` / `--all`。自动化页提供多设备示例、HTTP
-接口清单和 curl 脚本，均可在应用内复制。
+## Windows 使用
 
-## 构建
+1. 运行 `SaleaeCaptureController.exe`。
+2. 首次启动选择 `logic2_server` 或 `Headless_server`。
+3. 选择设备，配置通道和采集参数。
+4. 点击“开始采集”，结束后点击“停止并保存”。
 
-控制器要求 Go 1.27.3（`go.mod` 指定）。Windows 桌面端和控制器可用同一套
-Go 1.27.3 构建，输出单个 exe：
+Windows 单文件版本已包含 x64 和 ARM64 两种架构，系统会自动选择对应版本。
 
-```powershell
-.\desktop\scripts\build-windows.ps1 -Go C:\Go1.27.3\bin\go.exe
-```
+## macOS 使用
 
-脚本会先构建 `capture-controller` 的 amd64/arm64 版本并放入
-`desktop/assets/`，再生成 x64 启动器和内嵌两个架构 payload 的
-`desktop\dist\windows\SaleaeCaptureController.exe`。
-
-macOS Universal2 包需要三套 Go：应用与 macservice Intel 用 Go 1.22.12，
-macservice arm64 用 Go 1.24.13（保证 deploy target 为 macOS 11.0）。
-发布构建还必须通过 `RCODESIGN` 指定 rcodesign 0.29.0，脚本会自动做
-Universal2 预签名并执行硬性发布检查：
+1. 解压 `SaleaeCaptureController-macos-universal-0.2.1.tar.gz`。
+2. 在终端进入解压目录，执行：
 
 ```bash
-RCODESIGN=/path/rcodesign \
-GO_APP=/path/go1.22.12/bin/go \
-GO_SERVICE_INTEL=/path/go1.22.12/bin/go \
-GO_SERVICE_ARM=/path/go1.24.13/bin/go \
-./desktop/scripts/package-macos-universal.sh
+xattr -cr SaleaeCaptureController.app
+open SaleaeCaptureController.app
 ```
 
-输出 `desktop/dist/SaleaeCaptureController-macos-universal-0.2.1.tar.gz`。
-macOS 发布包已预签名并覆盖 Intel/arm64 两个切片；启动前执行
-`xattr -cr SaleaeCaptureController.app` 即可，不需要本机 codesign。
-`dist/`、内嵌控制器和 macOS 服务切片属于构建产物，不进入 git。
+如果系统提示无法验证开发者或应用已损坏，请再次确认已执行 `xattr -cr`。
+发布包已包含 Universal2 双架构和签名，不需要安装额外运行库。
 
-## 验证
+## 连接 Logic 2
 
-```powershell
-cd capture-controller
-go test ./...
-cd ..\desktop\macservice
-go test ./...
-cd ..\..
-.\desktop\scripts\test-desktop.ps1 -Go C:\Go1.27.3\bin\go.exe
-python scripts\check-macservice-sync.py
-```
+使用 `logic2_server` 时：
 
-无硬件时用 `--mock` 启动服务或桌面端，可完整验证配置、采集状态机、CLI、
-HTTP 和多设备会话。验证数据请放在仓库内 `verification/`，不要写入用户
-AppData 或系统临时目录。
+1. 打开 Logic 2。
+2. 在 Preferences 中启用 Automation Server。
+3. 默认地址为 `127.0.0.1:10430`；如果修改过端口，请在软件中填写相同地址。
+4. 在软件中选择设备并开始采集。
+
+## 使用 Headless 服务
+
+选择 `Headless_server` 时，需要指定 `logic_automation_server` 可执行文件。
+确认后软件会自动启动该服务并等待端口就绪。
+
+多设备模式下：
+
+1. 选择 sessions YAML 保存位置。
+2. 填写 Headless 地址并扫描设备。
+3. 从下拉框选择每台设备的 ID。
+4. 设置每台设备的输出文件，最多 4 台。
+5. 进入“多设备”页面，分别启动、停止或修改每个会话的配置。
+
+每个会话会生成独立的 `.sal` 文件。
+
+## 采集配置
+
+- **采集模式**：Looping、Timer、Trigger。
+- **数字采样率**：按设备支持的官方档位填写。
+- **模拟采样率**：启用模拟通道后按设备档位设置。
+- **数字阈值**：Logic Pro 8/16 支持 1.2 V、1.8 V、3.3 V 或 0（设备默认）。
+- **毛刺过滤**：只作用于数字通道，可按通道单独启用并设置脉宽。
+- **触发**：支持上升沿、下降沿、高脉冲和低脉冲，可设置触发后采集时长。
+- **输出**：设置目录和文件名，`{timestamp}` 会自动替换为采集时间。
+
+## 离线校准
+
+Headless 模式如果提示缺少设备校准，需要使用 Saleae 官网手动下载的原始
+`.cal` 文件：
+
+- 下载地址：`https://downloads.saleae.com/calibration/`
+- 文件名必须改为 `<十进制设备ID>-1.cal`。
+- 如果设备 ID 是十六进制，请先转换成十进制。
+- macOS 校准目录：
+  `~/Library/Application Support/LogicAutomation/calibration/`
+- Windows/Linux 请在软件中填写设备实际使用的校准目录。
+
+不要把 Logic 2 GUI 缓存中的 `.cal` 文件当作离线校准文件使用。
+
+## 常见问题
+
+**Logic 2 显示未连接**
+
+确认 Logic 2 已启动、Automation Server 已启用，并且软件中的地址和端口与
+Logic 2 一致。
+
+**Headless 启动失败**
+
+确认选择的是可执行的 `logic_automation_server`，地址端口未被其他程序占用，
+并且没有以只读方式运行软件。
+
+**多设备会话失败**
+
+确认每个会话的设备 ID 不同、输出文件不重名，且设备数量不超过 4 台。
+
+**macOS 提示应用已损坏**
+
+在解压目录执行 `xattr -cr SaleaeCaptureController.app` 后重新打开。
+
+**`.sal` 文件无法打开**
+
+确认使用支持当前采集格式的 Logic 2 版本打开文件。
+
+## 版本
+
+当前版本：0.2.1
