@@ -65,9 +65,12 @@ GO_SERVICE_ARM=/path/go1.24.13/bin/go \
 3. 用 `desktop/scripts/make-fat.py` 合成 Universal2 主程序、`libenergy.dylib`
    和服务。
 4. 写入 Info.plist、PkgInfo、图标和 `run-macos.command`。
-5. 可选但推荐：用 `RCODESIGN` 指向 rcodesign 0.29.0，对 Universal2
-   app 做 ad-hoc 预签名；两个架构切片、主程序、dylib 和控制器都会签名。
-6. 输出 `desktop/dist/SaleaeCaptureController-macos-universal-0.2.1.tar.gz`。
+5. 必须用 `RCODESIGN` 指向 rcodesign 0.29.0，对 Universal2 app 做 ad-hoc
+   预签名；两个架构切片、主程序、dylib 和控制器都会签名。
+6. 自动运行 `desktop/scripts/check-macos-release.py`，校验
+   `NSPrincipalClass=TCocoaApplication`、双架构、最低系统、双切片签名和
+   bundle `_CodeSignature`；失败则不出包。
+7. 输出 `desktop/dist/SaleaeCaptureController-macos-universal-0.2.1.tar.gz`。
 
 预签名包启动时只执行 `xattr -cr`、补执行权限并 `open`；如果包没有
 `Contents/_CodeSignature`，启动脚本才用系统自带 `codesign` 补签。

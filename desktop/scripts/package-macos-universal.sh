@@ -5,6 +5,11 @@ GO_APP="${GO_APP:-${GO:-go}}"
 GO_SERVICE_INTEL="${GO_SERVICE_INTEL:-$GO_APP}"
 GO_SERVICE_ARM="${GO_SERVICE_ARM:-$GO_APP}"
 RCODESIGN="${RCODESIGN:-}"
+if [ -z "$RCODESIGN" ] || [ ! -x "$RCODESIGN" ]; then
+  echo "错误: macOS 发布构建必须通过 RCODESIGN 指定 rcodesign 0.29.0，并完成 Universal2 预签名。" >&2
+  exit 1
+fi
+
 BUILD="$ROOT/dist/mac-universal/build"
 APP="$ROOT/dist/mac-universal/SaleaeCaptureController.app"
 rm -rf "$ROOT/dist/mac-universal"
@@ -91,9 +96,9 @@ chmod +x "$APP/Contents/MacOS/SaleaeCaptureController" \
 
 # 发布包推荐在构建机上用 rcodesign 预签名，使 Intel 10.15+ 与
 # Apple Silicon 11+ 共用同一份已签名 Universal2 bundle。
-if [ -n "$RCODESIGN" ] && [ -x "$RCODESIGN" ]; then
-  "$RCODESIGN" sign --binary-identifier com.w52bai.saleae.capture "$APP"
-fi
+"$RCODESIGN" sign --binary-identifier com.w52bai.saleae.capture "$APP"
+
+python "$ROOT/scripts/check-macos-release.py" "$APP"
 
 OUT="$ROOT/dist/SaleaeCaptureController-macos-universal-0.2.1.tar.gz"
 tar --mode=755 -C "$ROOT/dist/mac-universal" -czf "$OUT" SaleaeCaptureController.app run-macos.command

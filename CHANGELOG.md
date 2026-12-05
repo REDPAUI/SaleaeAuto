@@ -9,6 +9,9 @@
 
 ## [Unreleased]
 
+- 新增 macOS 发布硬性检查：`TCocoaApplication`、Universal2、双切片签名、
+  最低系统和 bundle 签名；打包脚本必须通过 `RCODESIGN` 预签名。
+
 ### 工程化整理
 
 - 前端拆分为 `web/css/` 与按职责排序的 `web/js/` 模块，保持原有 UI 与交互。

@@ -48,7 +48,9 @@ Go 1.27.3 构建，输出单个 exe：
 `desktop\dist\windows\SaleaeCaptureController.exe`。
 
 macOS Universal2 包需要三套 Go：应用与 macservice Intel 用 Go 1.22.12，
-macservice arm64 用 Go 1.24.13（保证 deploy target 为 macOS 11.0）：
+macservice arm64 用 Go 1.24.13（保证 deploy target 为 macOS 11.0）。
+发布构建还必须通过 `RCODESIGN` 指定 rcodesign 0.29.0，脚本会自动做
+Universal2 预签名并执行硬性发布检查：
 
 ```bash
 RCODESIGN=/path/rcodesign \

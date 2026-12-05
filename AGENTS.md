@@ -82,7 +82,10 @@ python scripts/check-macservice-sync.py
 
 - `go test ./...`（controller 与 macservice）。
 - `python scripts/check-macservice-sync.py`。
-- Windows 构建成功，macOS 包切片、最低系统版本和 bundle 签名正确。
+- Windows 构建成功，macOS 包必须通过 `desktop/scripts/check-macos-release.py`：
+  `NSPrincipalClass=TCocoaApplication`、Universal2 双架构、每切片签名、
+  最低系统版本和 bundle `_CodeSignature` 全部正确。
+- macOS 发布必须使用 `RCODESIGN` 预签名；未预签名或检查失败不得出包。
 - 若改前端，使用 Mock 在 Windows 实跑并覆盖：模式切换、应用配置、开始/停止、
   自动化命令、服务重启、多设备页面。
 - 记录未验证项，尤其是真实硬件、macOS 实机和 ARM64 运行结果。
