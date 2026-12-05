@@ -16,6 +16,7 @@ import (
 	"github.com/w52bai/saleae-auto/capture-controller/internal/core"
 	"github.com/w52bai/saleae-auto/capture-controller/internal/logging"
 	"github.com/w52bai/saleae-auto/capture-controller/internal/saleae"
+	"github.com/w52bai/saleae-auto/capture-controller/internal/session"
 )
 
 // Client is the HTTP client used by the GUI and CLI.
@@ -154,6 +155,72 @@ func (c *Client) Calibration(ctx context.Context, dirs []string) (calibration.Re
 	var out calibration.Report
 	err := c.do(ctx, http.MethodGet, path, nil, &out)
 	return out, err
+}
+
+// Sessions lists all sessions of a multi-session service.
+func (c *Client) Sessions(ctx context.Context) ([]session.Summary, error) {
+	var out struct {
+		Sessions []session.Summary `json:"sessions"`
+	}
+	err := c.do(ctx, http.MethodGet, "/api/v1/sessions", nil, &out)
+	return out.Sessions, err
+}
+
+// SessionStatus returns one session status.
+func (c *Client) SessionStatus(ctx context.Context, name string) (core.Status, error) {
+	var out core.Status
+	err := c.do(ctx, http.MethodGet, "/api/v1/sessions/"+url.PathEscape(name)+"/status", nil, &out)
+	return out, err
+}
+
+// SessionConfig returns one session's configuration.
+func (c *Client) SessionConfig(ctx context.Context, name string) (config.Config, error) {
+	var out config.Config
+	err := c.do(ctx, http.MethodGet, "/api/v1/sessions/"+url.PathEscape(name)+"/config", nil, &out)
+	return out, err
+}
+
+// PutSessionConfig updates and persists one session's configuration.
+func (c *Client) PutSessionConfig(ctx context.Context, name string, cfg config.Config) (config.Config, error) {
+	var out config.Config
+	err := c.do(ctx, http.MethodPut, "/api/v1/sessions/"+url.PathEscape(name)+"/config", cfg, &out)
+	return out, err
+}
+
+// StartSession starts one session.
+func (c *Client) StartSession(ctx context.Context, name string) (core.Status, error) {
+	var out core.Status
+	err := c.do(ctx, http.MethodPost, "/api/v1/sessions/"+url.PathEscape(name)+"/start", nil, &out)
+	return out, err
+}
+
+// StopSession stops and saves one session.
+func (c *Client) StopSession(ctx context.Context, name, savePath string) (core.Status, error) {
+	var body any
+	if savePath != "" {
+		body = map[string]string{"save_path": savePath}
+	}
+	var out core.Status
+	err := c.do(ctx, http.MethodPost, "/api/v1/sessions/"+url.PathEscape(name)+"/stop", body, &out)
+	return out, err
+}
+
+// StartAllSessions starts every session and returns per-session results.
+func (c *Client) StartAllSessions(ctx context.Context) ([]session.ActionResult, error) {
+	var out struct {
+		Results []session.ActionResult `json:"results"`
+	}
+	err := c.do(ctx, http.MethodPost, "/api/v1/sessions/start-all", nil, &out)
+	return out.Results, err
+}
+
+// StopAllSessions stops and saves every session.
+func (c *Client) StopAllSessions(ctx context.Context) ([]session.ActionResult, error) {
+	var out struct {
+		Results []session.ActionResult `json:"results"`
+	}
+	err := c.do(ctx, http.MethodPost, "/api/v1/sessions/stop-all", nil, &out)
+	return out.Results, err
 }
 
 func (c *Client) do(ctx context.Context, method, path string, in, out any) error {

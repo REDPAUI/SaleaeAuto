@@ -9,8 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"strings"
-	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -76,8 +74,9 @@ type DigitalConfig struct {
 	// ThresholdVolts is the digital logic threshold. Only Logic Pro 8/16
 	// support a configurable threshold; 0 means "leave to the device".
 	ThresholdVolts float64 `yaml:"threshold_volts" json:"threshold_volts"`
-	// GlitchFilterSeconds applies the software glitch filter to every enabled
-	// digital channel. 0 disables it.
+	// GlitchFilterSeconds is the legacy global glitch filter. New callers
+	// should set ChannelConfig.GlitchFilterSeconds per digital channel; when any
+	// per-channel value is set it takes precedence over this field.
 	GlitchFilterSeconds float64 `yaml:"glitch_filter_seconds" json:"glitch_filter_seconds"`
 	// Channels lists the digital channels by index, starting at 0.
 	Channels []ChannelConfig `yaml:"channels" json:"channels"`
@@ -99,6 +98,9 @@ type ChannelConfig struct {
 	Index   int    `yaml:"index" json:"index"`
 	Enabled bool   `yaml:"enabled" json:"enabled"`
 	Name    string `yaml:"name" json:"name"`
+	// GlitchFilterSeconds is the per-channel digital glitch filter width.
+	// Only digital channels use it; 0 disables the filter for this channel.
+	GlitchFilterSeconds float64 `yaml:"glitch_filter_seconds,omitempty" json:"glitch_filter_seconds,omitempty"`
 }
 
 // TriggerConfig configures DigitalTriggerCaptureMode.
@@ -317,190 +319,4 @@ func (c Config) Cleaned() Config {
 	out.Output.Directory = filepath.Clean(out.Output.Directory)
 	out.Logging.Directory = filepath.Clean(out.Logging.Directory)
 	return out
-}
-
-// Validate checks the configuration without device knowledge.
-func (c Config) Validate() error {
-	if c.Version != Version {
-		return fmt.Errorf("不支持的配置版本 %d（期望 %d）", c.Version, Version)
-	}
-	if _, _, err := parseHostPort(c.Logic2.Address); err != nil {
-		return fmt.Errorf("logic2.address: %w", err)
-	}
-	if _, _, err := parseHostPort(c.API.Address); err != nil {
-		return fmt.Errorf("api.address: %w", err)
-	}
-	switch strings.ToLower(c.Logging.Level) {
-	case "debug", "info", "warn", "error":
-	default:
-		return fmt.Errorf("logging.level: 未知级别 %q（可选 debug/info/warn/error）", c.Logging.Level)
-	}
-	if strings.TrimSpace(c.Output.Filename) == "" {
-		return fmt.Errorf("output.filename 不能为空")
-	}
-	if strings.ContainsAny(c.Output.Filename, `/\`) {
-		return fmt.Errorf("output.filename %q 不能包含路径分隔符", c.Output.Filename)
-	}
-	if c.Capture.BufferSizeMB == 0 {
-		return fmt.Errorf("capture.buffer_size_mb 必须大于 0")
-	}
-	if c.Capture.DurationSeconds < 0 || c.Capture.TrimDataSeconds < 0 {
-		return fmt.Errorf("capture 时长/裁剪时长不能为负数")
-	}
-	if c.Capture.Digital.GlitchFilterSeconds < 0 {
-		return fmt.Errorf("capture.digital.glitch_filter_seconds 不能为负数")
-	}
-	if c.Capture.Digital.ThresholdVolts != 0 {
-		switch c.Capture.Digital.ThresholdVolts {
-		case 1.2, 1.8, 3.3:
-		default:
-			return fmt.Errorf("capture.digital.threshold_volts: %v 不受支持（Logic Pro 仅支持 1.2/1.8/3.3）", c.Capture.Digital.ThresholdVolts)
-		}
-	}
-	mode := strings.ToLower(c.Capture.Mode)
-	switch mode {
-	case ModeManual:
-	case ModeTimed:
-		if c.Capture.DurationSeconds <= 0 {
-			return fmt.Errorf("capture.duration_seconds 在 timed 模式下必须大于 0")
-		}
-	case ModeDigitalTrigger:
-		if err := validateTrigger(c.Capture.Trigger, len(c.Capture.Digital.Channels)); err != nil {
-			return err
-		}
-	default:
-		return fmt.Errorf("capture.mode: 未知模式 %q（可选 manual/timed/digital_trigger）", c.Capture.Mode)
-	}
-	if err := validateChannels("capture.digital.channels", c.Capture.Digital.Channels); err != nil {
-		return err
-	}
-	if err := validateChannels("capture.analog.channels", c.Capture.Analog.Channels); err != nil {
-		return err
-	}
-	enabled := c.EnabledDigitalChannels()
-	if len(enabled) > 0 && c.Capture.Digital.SampleRate == 0 {
-		return fmt.Errorf("capture.digital.sample_rate 在启用数字通道时必须大于 0")
-	}
-	if len(c.EnabledAnalogChannels()) > 0 && c.Capture.Analog.SampleRate == 0 {
-		return fmt.Errorf("capture.analog.sample_rate 在启用模拟通道时必须大于 0")
-	}
-	return nil
-}
-
-func validateChannels(field string, list []ChannelConfig) error {
-	seen := make(map[int]bool, len(list))
-	maxIndex := -1
-	for i, ch := range list {
-		if ch.Index < 0 {
-			return fmt.Errorf("%s[%d]: index 不能为负数", field, i)
-		}
-		if seen[ch.Index] {
-			return fmt.Errorf("%s[%d]: 通道索引 %d 重复", field, i, ch.Index)
-		}
-		seen[ch.Index] = true
-		if ch.Index > maxIndex {
-			maxIndex = ch.Index
-		}
-		if ch.Enabled && strings.TrimSpace(ch.Name) == "" {
-			return fmt.Errorf("%s[%d]（索引 %d）: 已启用通道的名称不能为空", field, i, ch.Index)
-		}
-	}
-	return nil
-}
-
-func validateTrigger(t TriggerConfig, digitalChannelCount int) error {
-	switch strings.ToLower(t.Type) {
-	case TriggerRising, TriggerFalling:
-	case TriggerPulseHigh, TriggerPulseLow:
-		if t.MinPulseWidth < 0 || t.MaxPulseWidth < 0 {
-			return fmt.Errorf("capture.trigger: 脉宽不能为负数")
-		}
-		if t.MaxPulseWidth > 0 && t.MaxPulseWidth < t.MinPulseWidth {
-			return fmt.Errorf("capture.trigger: max_pulse_width_seconds (%v) 小于 min_pulse_width_seconds (%v)", t.MaxPulseWidth, t.MinPulseWidth)
-		}
-	default:
-		return fmt.Errorf("capture.trigger.type: 未知触发类型 %q（可选 rising/falling/pulse_high/pulse_low）", t.Type)
-	}
-	if t.ChannelIndex < 0 || t.ChannelIndex >= digitalChannelCount {
-		return fmt.Errorf("capture.trigger.channel_index: %d 超出通道数 %d", t.ChannelIndex, digitalChannelCount)
-	}
-	if t.AfterTriggerSeconds < 0 {
-		return fmt.Errorf("capture.trigger.after_trigger_seconds 不能为负数")
-	}
-	for i, linked := range t.LinkedChannels {
-		if linked.ChannelIndex < 0 || linked.ChannelIndex >= digitalChannelCount {
-			return fmt.Errorf("capture.trigger.linked_channels[%d]: 通道 %d 超出范围", i, linked.ChannelIndex)
-		}
-		switch strings.ToLower(linked.State) {
-		case "low", "high":
-		default:
-			return fmt.Errorf("capture.trigger.linked_channels[%d]: 状态 %q 必须是 low 或 high", i, linked.State)
-		}
-	}
-	return nil
-}
-
-// EnabledDigitalChannels returns the enabled digital indices in ascending order.
-func (c Config) EnabledDigitalChannels() []int { return enabledChannels(c.Capture.Digital.Channels) }
-
-// EnabledAnalogChannels returns the enabled analog indices in ascending order.
-func (c Config) EnabledAnalogChannels() []int { return enabledChannels(c.Capture.Analog.Channels) }
-
-func enabledChannels(list []ChannelConfig) []int {
-	out := make([]int, 0, len(list))
-	for _, ch := range list {
-		if ch.Enabled {
-			out = append(out, ch.Index)
-		}
-	}
-	sort.Ints(out)
-	return out
-}
-
-// TimestampPlaceholder is replaced in output.filename.
-const TimestampPlaceholder = "{timestamp}"
-
-// PreviewPath renders the filename pattern for the supplied time.
-func (c Config) PreviewPath(now time.Time) string {
-	name := strings.ReplaceAll(c.Output.Filename, TimestampPlaceholder, now.Format("20060102_150405"))
-	if !strings.HasSuffix(strings.ToLower(name), ".sal") {
-		name += ".sal"
-	}
-	return filepath.Join(c.Output.Directory, name)
-}
-
-// CapturePath returns the path to save to and the final filename. When
-// overwrite is false, a numeric suffix is added until the name is free.
-func (c Config) CapturePath(now time.Time) string {
-	base := c.PreviewPath(now)
-	if c.Output.Overwrite {
-		return base
-	}
-	ext := filepath.Ext(base)
-	stem := strings.TrimSuffix(base, ext)
-	candidate := base
-	for i := 1; ; i++ {
-		if _, err := os.Stat(candidate); os.IsNotExist(err) {
-			return candidate
-		}
-		candidate = fmt.Sprintf("%s_%d%s", stem, i, ext)
-	}
-}
-
-// CaptureMode returns the normalized capture mode.
-func (c Config) CaptureMode() string { return strings.ToLower(c.Capture.Mode) }
-
-// ThresholdForDevice reports whether the connected device supports a
-// configurable digital threshold.
-func ThresholdForDevice(kind string) bool {
-	return kind == DevicePro8 || kind == DevicePro16
-}
-
-// TrimDataSecondsValue returns the trim value only when it is meaningful.
-func (c Config) TrimDataSecondsValue() *float64 {
-	if c.Capture.TrimDataSeconds <= 0 {
-		return nil
-	}
-	v := c.Capture.TrimDataSeconds
-	return &v
 }

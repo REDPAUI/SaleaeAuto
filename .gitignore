@@ -4,6 +4,13 @@
 /capture-controller/captures/
 /capture-controller/*.exe
 /capture-controller/config.yaml
+/desktop/dist/
+/desktop/logs/
+/desktop/captures/
+/desktop/assets/capture-controller-windows-*.exe
+/desktop/assets/capture-service-amd64
+/desktop/assets/capture-service-arm64
+/desktop/cmd/windows-launcher/payloads.zip
 
 # OS
 .DS_Store
@@ -24,3 +31,6 @@ go.work
 go.work.sum
 /capture-controller/configs/logs/
 /capture-controller/configs/captures/
+
+# Local verification runs (kept inside the workspace, never committed)
+/verification/

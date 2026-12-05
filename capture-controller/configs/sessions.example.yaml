@@ -1,0 +1,12 @@
+# 多设备会话示例：配合 headless logic_automation_server 使用
+#   capture-controller serve --multi configs/sessions.example.yaml
+api:
+  address: "127.0.0.1:8765"
+logging:
+  level: "info"
+  directory: "../logs"
+sessions:
+  - name: "DUT-A"
+    config: "./session-a.example.yaml"
+  - name: "DUT-B"
+    config: "./session-b.example.yaml"

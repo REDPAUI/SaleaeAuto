@@ -1,6 +1,7 @@
-// Package calibration provides read-mostly helpers around Logic 2's own
-// calibration cache. Copying files into the cache does not prove that a device
-// is calibrated; only a capture against real hardware can confirm that.
+// Package calibration provides read-mostly helpers around the headless
+// LogicAutomation calibration cache. Placing a file in the cache does not prove
+// that the device is calibrated; only a capture against real hardware can
+// confirm that.
 package calibration
 
 import (
@@ -8,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"sort"
 	"strings"
@@ -16,9 +18,12 @@ import (
 
 // File describes a calibration cache entry.
 type File struct {
-	Path     string `json:"path"`
-	Size     int64  `json:"size"`
-	Modified string `json:"modified"`
+	Path     string   `json:"path"`
+	Size     int64    `json:"size"`
+	Modified string   `json:"modified"`
+	DeviceID string   `json:"device_id,omitempty"`
+	Valid    bool     `json:"valid"`
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 // Report is the result of a cache scan.
@@ -28,49 +33,30 @@ type Report struct {
 	Warnings []string `json:"warnings,omitempty"`
 }
 
-// DefaultRoots returns the best-known Logic 2 data directories for the host
-// OS. These are candidate locations, not a documented API: confirm them on the
-// target machine before relying on them.
+var (
+	calNamePattern  = regexp.MustCompile(`^([0-9]+)-1$`)
+	deviceIDPattern = regexp.MustCompile(`<mDeviceId>\s*([0-9]+)\s*</mDeviceId>`)
+)
+
+// DefaultRoots returns only the documented/confirmed default calibration
+// directory. Windows and Linux locations are intentionally not guessed.
 func DefaultRoots() []string {
+	if runtime.GOOS != "darwin" {
+		return nil
+	}
 	home, _ := os.UserHomeDir()
-	var roots []string
-	switch runtime.GOOS {
-	case "windows":
-		for _, env := range []string{"APPDATA", "LOCALAPPDATA"} {
-			if dir := os.Getenv(env); dir != "" {
-				roots = append(roots, filepath.Join(dir, "Saleae", "Logic"))
-				roots = append(roots, filepath.Join(dir, "Saleae"))
-			}
-		}
-	case "darwin":
-		if home != "" {
-			roots = append(roots, filepath.Join(home, "Library", "Application Support", "Saleae", "Logic"))
-			roots = append(roots, filepath.Join(home, "Library", "Application Support", "Saleae"))
-		}
-	default:
-		if home != "" {
-			roots = append(roots,
-				filepath.Join(home, ".config", "Saleae", "Logic"),
-				filepath.Join(home, ".local", "share", "Saleae", "Logic"),
-			)
-		}
+	if home == "" {
+		return nil
 	}
-	seen := map[string]bool{}
-	out := make([]string, 0, len(roots))
-	for _, r := range roots {
-		if !seen[r] {
-			seen[r] = true
-			out = append(out, r)
-		}
-	}
-	return out
+	return []string{filepath.Join(home, "Library", "Application Support", "LogicAutomation", "calibration")}
 }
 
 // Scan walks the supplied directories for *.cal files. Missing directories are
 // reported as warnings rather than errors.
 func Scan(dirs ...string) Report {
 	report := Report{}
-	for _, dir := range dirs {
+	for _, rawDir := range dirs {
+		dir := expandHome(rawDir)
 		info, err := os.Stat(dir)
 		if err != nil {
 			report.Warnings = append(report.Warnings, fmt.Sprintf("目录 %q 不可访问: %v", dir, err))
@@ -88,30 +74,90 @@ func Scan(dirs ...string) Report {
 			if d.IsDir() {
 				return nil
 			}
-			if strings.EqualFold(filepath.Ext(path), ".cal") {
-				fi, statErr := d.Info()
-				if statErr != nil {
-					return nil
-				}
-				report.Files = append(report.Files, File{
-					Path:     path,
-					Size:     fi.Size(),
-					Modified: fi.ModTime().Format(time.RFC3339),
-				})
+			if !strings.EqualFold(filepath.Ext(path), ".cal") {
+				return nil
+			}
+			fi, statErr := d.Info()
+			if statErr != nil {
+				return nil
+			}
+			deviceID, warnings := validateCalibrationFile(path)
+			report.Files = append(report.Files, File{
+				Path:     path,
+				Size:     fi.Size(),
+				Modified: fi.ModTime().Format(time.RFC3339),
+				DeviceID: deviceID,
+				Valid:    len(warnings) == 0,
+				Warnings: warnings,
+			})
+			for _, w := range warnings {
+				report.Warnings = append(report.Warnings, fmt.Sprintf("%s: %s", path, w))
 			}
 			return nil
 		})
 	}
 	sort.Slice(report.Files, func(i, j int) bool { return report.Files[i].Path < report.Files[j].Path })
 	if len(report.Roots) == 0 && len(report.Warnings) == 0 {
-		report.Warnings = append(report.Warnings, "未找到可访问的 Logic 2 数据目录")
+		if runtime.GOOS == "darwin" {
+			report.Warnings = append(report.Warnings, "未找到 LogicAutomation 校准目录")
+		} else {
+			report.Warnings = append(report.Warnings, "当前平台没有已确认的默认校准目录，请用 --dir 指定实际目录")
+		}
 	}
 	return report
 }
 
-// Deploy copies .cal files from sourceDir into targetDir. Existing files are
-// backed up as <name>.bak.<timestamp> unless overwrite is false, in which case
-// they are left untouched. It returns the destination paths copied.
+func expandHome(path string) string {
+	if strings.HasPrefix(path, "~/") {
+		if home, err := os.UserHomeDir(); err == nil {
+			return filepath.Join(home, path[2:])
+		}
+	}
+	return path
+}
+
+func validateCalibrationFile(path string) (string, []string) {
+	var warnings []string
+	base := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+	match := calNamePattern.FindStringSubmatch(base)
+	filenameID := ""
+	if len(match) != 2 {
+		warnings = append(warnings, "文件名必须是 <十进制设备ID>-1.cal；十六进制设备 ID 需要先转成十进制")
+	} else {
+		filenameID = match[1]
+	}
+	contentID, contentWarnings := validateCalibrationContent(path)
+	warnings = append(warnings, contentWarnings...)
+	if filenameID != "" && contentID != "" && filenameID != contentID {
+		warnings = append(warnings, fmt.Sprintf("文件名设备 ID %s 与内容 mDeviceId %s 不一致", filenameID, contentID))
+	}
+	return contentID, warnings
+}
+
+func validateCalibrationContent(path string) (string, []string) {
+	var warnings []string
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", []string{"读取文件失败: " + err.Error()}
+	}
+	if !strings.Contains(string(data), "boost_serialization") || !strings.Contains(string(data), "DeviceCalibrationSet") {
+		warnings = append(warnings, "内容不像官方原始 .cal（应为 boost XML DeviceCalibrationSet）；不要使用 Logic 2 GUI 缓存文件")
+	}
+	if !strings.Contains(string(data), "mDeviceType") {
+		warnings = append(warnings, "缺少 mDeviceType，可能不是有效的官方校准文件")
+	}
+	contentID := ""
+	if m := deviceIDPattern.FindSubmatch(data); len(m) == 2 {
+		contentID = string(m[1])
+	} else {
+		warnings = append(warnings, "未找到 mDeviceId，可能不是有效的官方校准文件")
+	}
+	return contentID, warnings
+}
+
+// Deploy copies original downloaded .cal files into targetDir, renaming each to
+// <decimal device ID>-1.cal. Invalid files are rejected. Existing files are
+// backed up unless overwrite is false.
 func Deploy(sourceDir, targetDir string, overwrite bool) ([]string, error) {
 	entries, err := os.ReadDir(sourceDir)
 	if err != nil {
@@ -126,7 +172,14 @@ func Deploy(sourceDir, targetDir string, overwrite bool) ([]string, error) {
 			continue
 		}
 		src := filepath.Join(sourceDir, entry.Name())
-		dst := filepath.Join(targetDir, entry.Name())
+		deviceID, warnings := validateCalibrationContent(src)
+		if len(warnings) > 0 || deviceID == "" {
+			if len(warnings) == 0 {
+				warnings = []string{"无法确定设备 ID"}
+			}
+			return copied, fmt.Errorf("校准文件 %q 不符合要求: %s", src, strings.Join(warnings, "；"))
+		}
+		dst := filepath.Join(targetDir, deviceID+"-1.cal")
 		if _, statErr := os.Stat(dst); statErr == nil {
 			if !overwrite {
 				continue

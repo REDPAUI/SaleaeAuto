@@ -19,7 +19,7 @@ capture:
   trim_data_seconds: 0
 
   digital:
-    sample_rate: 10000000
+    sample_rate: 6250000
     # Logic Pro 8/16 支持 1.2 / 1.8 / 3.3；Logic 8 请填 0
     threshold_volts: 3.3
     # 软件毛刺过滤脉宽（秒），0 = 关闭，作用于所有已启用的数字通道
