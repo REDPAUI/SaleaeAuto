@@ -55,12 +55,17 @@ func buildStartRequest(cfg config.Config, deviceID string) (*pb.StartCaptureRequ
 		}
 		capture.CaptureMode = &pb.CaptureConfiguration_TimedCaptureMode{TimedCaptureMode: mode}
 	case config.ModeDigitalTrigger:
+		triggerType := strings.ToLower(strings.TrimSpace(cfg.Capture.Trigger.Type))
+		protoType, err := triggerTypeProto(triggerType)
+		if err != nil {
+			return nil, err
+		}
 		mode := &pb.DigitalTriggerCaptureMode{
-			TriggerType:         triggerTypeProto(cfg.Capture.Trigger.Type),
+			TriggerType:         protoType,
 			TriggerChannelIndex: uint32(cfg.Capture.Trigger.ChannelIndex),
 			AfterTriggerSeconds: cfg.Capture.Trigger.AfterTriggerSeconds,
 		}
-		switch cfg.Capture.Trigger.Type {
+		switch triggerType {
 		case config.TriggerPulseHigh, config.TriggerPulseLow:
 			mode.MinPulseWidthSeconds = cfg.Capture.Trigger.MinPulseWidth
 			mode.MaxPulseWidthSeconds = cfg.Capture.Trigger.MaxPulseWidth
@@ -90,16 +95,18 @@ func buildStartRequest(cfg config.Config, deviceID string) (*pb.StartCaptureRequ
 	}, nil
 }
 
-func triggerTypeProto(t string) pb.DigitalTriggerType {
-	switch t {
+func triggerTypeProto(t string) (pb.DigitalTriggerType, error) {
+	switch strings.ToLower(strings.TrimSpace(t)) {
+	case config.TriggerRising:
+		return pb.DigitalTriggerType_DIGITAL_TRIGGER_TYPE_RISING, nil
 	case config.TriggerFalling:
-		return pb.DigitalTriggerType_DIGITAL_TRIGGER_TYPE_FALLING
+		return pb.DigitalTriggerType_DIGITAL_TRIGGER_TYPE_FALLING, nil
 	case config.TriggerPulseHigh:
-		return pb.DigitalTriggerType_DIGITAL_TRIGGER_TYPE_PULSE_HIGH
+		return pb.DigitalTriggerType_DIGITAL_TRIGGER_TYPE_PULSE_HIGH, nil
 	case config.TriggerPulseLow:
-		return pb.DigitalTriggerType_DIGITAL_TRIGGER_TYPE_PULSE_LOW
+		return pb.DigitalTriggerType_DIGITAL_TRIGGER_TYPE_PULSE_LOW, nil
 	default:
-		return pb.DigitalTriggerType_DIGITAL_TRIGGER_TYPE_RISING
+		return 0, fmt.Errorf("不支持的触发类型 %q", t)
 	}
 }
 
@@ -107,26 +114,23 @@ func triggerTypeProto(t string) pb.DigitalTriggerType {
 // has an explicit width, the legacy global width is applied to all enabled
 // digital channels for backward compatibility.
 func buildGlitchFilters(cfg config.Config, digital []int) []*pb.GlitchFilterEntry {
-	hasPerChannel := false
+	enabled := make(map[int]bool, len(digital))
 	for _, idx := range digital {
-		for _, ch := range cfg.Capture.Digital.Channels {
-			if ch.Index == idx && ch.GlitchFilterSeconds > 0 {
-				hasPerChannel = true
-				break
-			}
+		enabled[idx] = true
+	}
+	widths := make(map[int]float64, len(cfg.Capture.Digital.Channels))
+	hasPerChannel := false
+	for _, ch := range cfg.Capture.Digital.Channels {
+		widths[ch.Index] = ch.GlitchFilterSeconds
+		if enabled[ch.Index] && ch.GlitchFilterSeconds > 0 {
+			hasPerChannel = true
 		}
 	}
 	out := make([]*pb.GlitchFilterEntry, 0, len(digital))
 	for _, idx := range digital {
 		width := cfg.Capture.Digital.GlitchFilterSeconds
 		if hasPerChannel {
-			width = 0
-			for _, ch := range cfg.Capture.Digital.Channels {
-				if ch.Index == idx {
-					width = ch.GlitchFilterSeconds
-					break
-				}
-			}
+			width = widths[idx]
 		}
 		if width > 0 {
 			out = append(out, &pb.GlitchFilterEntry{

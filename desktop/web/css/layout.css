@@ -19,6 +19,7 @@
   box-shadow: 0 4px 10px rgba(64, 158, 255, 0.3);
   letter-spacing: -1px;
 }
+.logo svg { width: 100%; height: 100%; display: block; }
 .brand-text b { display: block; font-size: 14px; letter-spacing: 2px; color: var(--text); line-height: 1.2; }
 .brand-text span { display: block; font-size: 9px; color: var(--secondary); letter-spacing: 1.2px; margin-top: 2px; }
 
@@ -60,6 +61,8 @@
 .top-timer { display: flex; align-items: center; gap: 8px; color: var(--secondary); font-size: 12px; white-space: nowrap; }
 .top-timer b { font-family: var(--mono); font-size: 15px; color: var(--text); font-weight: 600; letter-spacing: 0.4px; }
 .topbar .primary-action { margin-left: auto; }
+.capture-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.capture-actions .btn { height: 32px; padding: 0 12px; font-size: 12px; }
 
 /* ---------- Sidebar ---------- */
 .sidebar {

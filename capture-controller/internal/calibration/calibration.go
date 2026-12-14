@@ -67,8 +67,10 @@ func Scan(dirs ...string) Report {
 			continue
 		}
 		report.Roots = append(report.Roots, dir)
+		// 遍历/读取错误统一在回调里记录为 warning，避免静默返回部分结果。
 		_ = filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
 			if err != nil {
+				report.Warnings = append(report.Warnings, fmt.Sprintf("读取 %q 失败: %v", path, err))
 				return nil
 			}
 			if d.IsDir() {
@@ -79,6 +81,7 @@ func Scan(dirs ...string) Report {
 			}
 			fi, statErr := d.Info()
 			if statErr != nil {
+				report.Warnings = append(report.Warnings, fmt.Sprintf("%s: 读取文件信息失败: %v", path, statErr))
 				return nil
 			}
 			deviceID, warnings := validateCalibrationFile(path)
@@ -203,13 +206,24 @@ func copyFile(src, dst string) error {
 		return err
 	}
 	defer in.Close()
-	out, err := os.OpenFile(dst, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o644)
+	// 先写临时文件再改名，复制失败时不留下半截目标文件。
+	tmp := dst + ".tmp"
+	out, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o644)
 	if err != nil {
 		return err
 	}
 	if _, err = io.Copy(out, in); err != nil {
 		_ = out.Close()
+		_ = os.Remove(tmp)
 		return err
 	}
-	return out.Close()
+	if err = out.Close(); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err = os.Rename(tmp, dst); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
 }

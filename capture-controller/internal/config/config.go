@@ -138,13 +138,6 @@ type LoggingConfig struct {
 	Directory string `yaml:"directory" json:"directory"`
 }
 
-// ChannelTemplate is the YAML shape used by the GUI's template buttons.
-type ChannelTemplate struct {
-	Version int             `yaml:"version" json:"version"`
-	Digital []ChannelConfig `yaml:"digital_channels" json:"digital_channels"`
-	Analog  []ChannelConfig `yaml:"analog_channels" json:"analog_channels"`
-}
-
 // Default returns the documented default configuration.
 func Default() Config {
 	cfg := Config{

@@ -4,11 +4,12 @@
   function updateCaps(force) {
     const kind = activeKind();
     const cap = capsFor(kind);
-    if (!force && state.capsKind === kind && state.caps) return false;
+    const changed = state.capsKind !== kind || !state.caps;
+    if (!force && !changed) return false;
     state.capsKind = kind;
     state.caps = cap;
     $('capsBadge').textContent = `${cap.model} · 数字 ${cap.digital} / 模拟 ${cap.analog}`;
-    return true;
+    return changed;
   }
 
   function refreshModeButtons() {
@@ -112,12 +113,18 @@
     refreshRateConstraints();
   }
   function readRate(prefix, label, allowed, enabled) {
-    if (!enabled) return 0;
     const input = $(prefix + 'Rate');
     const sel = $(prefix + 'RateUnit');
     const raw = input.value.trim();
     const unit = Number(sel.value) || 1;
     const v = Number(raw);
+    if (!enabled) {
+      if (raw === '') return 0;
+      if (!Number.isFinite(v) || v < 0) {
+        throw new Error(`${label}必须是数字（当前“${raw}”）`);
+      }
+      return Math.round(v * unit);
+    }
     if (raw === '' || !Number.isFinite(v) || v < 0) {
       throw new Error(`${label}必须是数字（当前“${raw}”）`);
     }

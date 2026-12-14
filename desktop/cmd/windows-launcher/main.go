@@ -36,6 +36,9 @@ func main() {
 	}
 	cmd := exec.Command(payload, os.Args[1:]...)
 	cmd.Dir = filepath.Dir(payload)
+	if exe, err := os.Executable(); err == nil {
+		cmd.Env = append(os.Environ(), "SALAE_APP_DIR="+filepath.Dir(exe))
+	}
 	if err := cmd.Start(); err != nil {
 		fatal("启动应用失败: " + err.Error())
 		return

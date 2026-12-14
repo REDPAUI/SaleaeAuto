@@ -65,6 +65,13 @@ func TestScanMismatchAndNonOfficial(t *testing.T) {
 	}
 }
 
+func TestScanMissingDirectoryReportsWarning(t *testing.T) {
+	report := Scan(filepath.Join(t.TempDir(), "missing"))
+	if len(report.Warnings) == 0 {
+		t.Fatal("不可访问的目录必须产生 warning，不能静默忽略")
+	}
+}
+
 func TestDeployRenamesByContent(t *testing.T) {
 	src := t.TempDir()
 	dst := t.TempDir()

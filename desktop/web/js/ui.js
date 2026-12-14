@@ -43,6 +43,7 @@
   function setMode(mode) {
     if (!MODES.includes(mode) || isBusy()) return;
     state.cfg.capture.mode = mode;
+    state.configDirty = true;
     refreshModeButtons();
     applyDisabledState();
     setConfigFeedback('模式：' + modeLabel(mode) + '，应用配置后持久化。');
@@ -54,7 +55,10 @@
     $$('.mode-option').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
     $$('.js-apply-config').forEach((b) => b.addEventListener('click', applyConfig));
 
-    $('primaryBtn').addEventListener('click', primaryAction);
+    $('startBtn').addEventListener('click', startCapture);
+    $('stopBtn').addEventListener('click', () => stopCapture(true));
+    $('saveStopBtn').addEventListener('click', () => stopCapture(false));
+    $('navActionBtn').addEventListener('click', navAction);
     $$('.server-choice').forEach((card) => card.addEventListener('click', () => selectServerMode(card.dataset.server)));
     $('modeConfirm').addEventListener('click', confirmServerMode);
     $('modeAddress').addEventListener('keydown', (e) => { if (e.key === 'Enter') confirmServerMode(); });
@@ -233,6 +237,12 @@
 
     $('digitalRateUnit').addEventListener('change', () => convertRateUnit('digital'));
     $('analogRateUnit').addEventListener('change', () => convertRateUnit('analog'));
+    ['capture', 'channels', 'trigger'].forEach((name) => {
+      const page = $('page-' + name);
+      if (!page) return;
+      page.addEventListener('input', () => { state.configDirty = true; });
+      page.addEventListener('change', () => { state.configDirty = true; });
+    });
     $('triggerChan').addEventListener('change', () => {
       if (state.cfg) state.cfg.capture.trigger.channel_index = num($('triggerChan').value);
     });
@@ -240,9 +250,15 @@
       if (state.cfg) state.cfg.capture.trigger.type = $('triggerType').value;
     });
 
-    window.addEventListener('error', (e) => toast('界面错误：' + e.message, 'err', 5000));
+    window.addEventListener('error', (e) => {
+      const message = e.message || '未知错误';
+      reportUIError('界面错误：' + message);
+      // WebKit 对跨源/注入脚本只给出 "Script error."，已写入日志，不重复弹错。
+      if (message !== 'Script error.') toast('界面错误：' + message, 'err', 5000);
+    });
     window.addEventListener('unhandledrejection', (e) => {
       const msg = e.reason && e.reason.message ? e.reason.message : String(e.reason || '未知错误');
+      reportUIError('未处理的 Promise 错误：' + msg);
       toast(msg, 'err', 5000);
     });
   }

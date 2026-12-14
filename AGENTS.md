@@ -65,7 +65,9 @@ GO_SERVICE_ARM=/path/go1.24.13/bin/go \
 ```
 
 验证必须使用工作区内目录，例如 `verification/<case>/`。运行桌面端时把
-`LOCALAPPDATA` 指向该目录，避免向用户 AppData 或系统临时目录写入测试数据。
+`SALAE_DATA_DIR` 指向该目录的 service 子目录，Windows 下同时把
+`LOCALAPPDATA` 指向该目录（launcher 解压 payload 仍使用它），避免向应用目录、
+用户 AppData 或系统临时目录写入测试数据。
 
 ## controller / macservice 同步
 

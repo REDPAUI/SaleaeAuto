@@ -14,6 +14,7 @@ import (
 	"github.com/w52bai/saleae-auto/capture-controller/internal/calibration"
 	"github.com/w52bai/saleae-auto/capture-controller/internal/config"
 	"github.com/w52bai/saleae-auto/capture-controller/internal/core"
+	"github.com/w52bai/saleae-auto/capture-controller/internal/httpx"
 	"github.com/w52bai/saleae-auto/capture-controller/internal/logging"
 	"github.com/w52bai/saleae-auto/capture-controller/internal/saleae"
 	"github.com/w52bai/saleae-auto/capture-controller/internal/session"
@@ -104,11 +105,30 @@ func (c *Client) StartWithConfig(ctx context.Context, cfg config.Config) (core.S
 	return out, err
 }
 
-// Stop stops the active capture and saves it.
+// Stop stops the active capture with the default save behavior.
 func (c *Client) Stop(ctx context.Context, savePath string) (core.Status, error) {
+	return c.StopWithOptions(ctx, core.StopOptions{SavePath: savePath})
+}
+
+// StopWithOptions stops the active capture with explicit save/discard behavior.
+func (c *Client) StopWithOptions(ctx context.Context, opts core.StopOptions) (core.Status, error) {
 	var out core.Status
-	err := c.do(ctx, http.MethodPost, "/api/v1/capture/stop", map[string]any{"save_path": savePath}, &out)
+	err := c.do(ctx, http.MethodPost, "/api/v1/capture/stop", stopBody(opts), &out)
 	return out, err
+}
+
+func stopBody(opts core.StopOptions) map[string]any {
+	body := map[string]any{}
+	if opts.SavePath != "" {
+		body["save_path"] = opts.SavePath
+	}
+	if opts.Discard {
+		body["discard"] = true
+	}
+	if opts.ForceSave {
+		body["force_save"] = true
+	}
+	return body
 }
 
 // Config fetches the active configuration.
@@ -194,14 +214,15 @@ func (c *Client) StartSession(ctx context.Context, name string) (core.Status, er
 	return out, err
 }
 
-// StopSession stops and saves one session.
+// StopSession stops one session with the default save behavior.
 func (c *Client) StopSession(ctx context.Context, name, savePath string) (core.Status, error) {
-	var body any
-	if savePath != "" {
-		body = map[string]string{"save_path": savePath}
-	}
+	return c.StopSessionWithOptions(ctx, name, core.StopOptions{SavePath: savePath})
+}
+
+// StopSessionWithOptions stops one session with explicit save/discard behavior.
+func (c *Client) StopSessionWithOptions(ctx context.Context, name string, opts core.StopOptions) (core.Status, error) {
 	var out core.Status
-	err := c.do(ctx, http.MethodPost, "/api/v1/sessions/"+url.PathEscape(name)+"/stop", body, &out)
+	err := c.do(ctx, http.MethodPost, "/api/v1/sessions/"+url.PathEscape(name)+"/stop", stopBody(opts), &out)
 	return out, err
 }
 
@@ -214,12 +235,17 @@ func (c *Client) StartAllSessions(ctx context.Context) ([]session.ActionResult, 
 	return out.Results, err
 }
 
-// StopAllSessions stops and saves every session.
+// StopAllSessions stops every session with the default save behavior.
 func (c *Client) StopAllSessions(ctx context.Context) ([]session.ActionResult, error) {
+	return c.StopAllSessionsWithOptions(ctx, core.StopOptions{})
+}
+
+// StopAllSessionsWithOptions stops every session with explicit behavior.
+func (c *Client) StopAllSessionsWithOptions(ctx context.Context, opts core.StopOptions) ([]session.ActionResult, error) {
 	var out struct {
 		Results []session.ActionResult `json:"results"`
 	}
-	err := c.do(ctx, http.MethodPost, "/api/v1/sessions/stop-all", nil, &out)
+	err := c.do(ctx, http.MethodPost, "/api/v1/sessions/stop-all", stopBody(opts), &out)
 	return out.Results, err
 }
 
@@ -249,7 +275,7 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 		return fmt.Errorf("读取响应失败: %w", err)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		var eb errorBody
+		var eb httpx.ErrorBody
 		if json.Unmarshal(data, &eb) == nil && eb.Error.Message != "" {
 			return &HTTPError{Status: resp.StatusCode, Code: eb.Error.Code, Message: eb.Error.Message}
 		}

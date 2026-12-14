@@ -32,6 +32,7 @@ Windows 下建议重定向 `LOCALAPPDATA`：
 
 ```powershell
 $env:LOCALAPPDATA = "$PWD\verification\manual\appdata"
+$env:SALAE_DATA_DIR = "$PWD\verification\manual\service-data"
 $env:SALEAE_MOCK = "1"
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9222"
 .\desktop\dist\windows\SaleaeCaptureController.exe
@@ -53,6 +54,10 @@ $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9222"
   - `devices` / `config-widgets`：设备能力和配置控件。
   - `rendering` / `data` / `actions`：渲染、轮询、采集动作。
   - `ui` / `bootstrap`：对话框、导航、事件绑定和初始化。
+
+配置写入通过 `core.js` 的 `queueConfigWrite` 串行执行，并用 `state.configSeq`、
+`state.configDirty` 忽略过期响应；新增修改配置的异步入口应复用同一队列。Logic 2
+服务重连后优先把当前界面配置重新应用到控制器，避免新启动服务的默认配置覆盖界面。
 
 修改后至少回归：
 

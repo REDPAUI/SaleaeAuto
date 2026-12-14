@@ -63,8 +63,8 @@ func printUsage() {
       运行多设备会话服务（面向 headless Automation Server）。
   capture-controller start   [--config config.yaml] [--api host:port] [--mock] [--no-spawn] [--json]
       开始采集；服务未运行时会自动拉起。
-  capture-controller stop    [--save 输出.sal] [--api host:port] [--json]
-      停止并保存采集。
+  capture-controller stop    [--save 输出.sal | --force-save | --discard] [--api host:port] [--json]
+      停止采集；默认按 output.auto_save，--discard 不保存，--force-save 强制保存，--save 指定路径。
   capture-controller status  [--api host:port] [--json]
       查看采集状态。
   capture-controller devices [--api host:port] [--json]

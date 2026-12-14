@@ -84,10 +84,25 @@ func (c *Controller) Start(ctx context.Context) error {
 	return nil
 }
 
-// Stop stops the active capture and saves it. An empty savePath uses
-// output.auto_save / output.filename. savePath is only used when auto_save is
-// false or when the caller explicitly requests a path.
+// StopOptions controls what happens after the capture is stopped.
+type StopOptions struct {
+	// SavePath overrides the configured output path when non-empty.
+	SavePath string
+	// Discard stops without saving, regardless of auto_save or SavePath.
+	Discard bool
+	// ForceSave saves even when output.auto_save is false.
+	ForceSave bool
+}
+
+// Stop stops the active capture and saves it according to the configured
+// auto_save and output filename. It keeps the original call contract.
 func (c *Controller) Stop(ctx context.Context, savePath string) error {
+	return c.StopWithOptions(ctx, StopOptions{SavePath: savePath})
+}
+
+// StopWithOptions stops the active capture and applies the requested save
+// behavior. An empty SavePath uses output.auto_save unless ForceSave is set.
+func (c *Controller) StopWithOptions(ctx context.Context, opts StopOptions) error {
 	c.mu.Lock()
 	if c.session == nil || c.state != StateCapturing {
 		state := c.state
@@ -128,7 +143,7 @@ func (c *Controller) Stop(ctx context.Context, savePath string) error {
 		return err
 	}
 	c.log.Infof("StopCapture 成功: 任务=%s", s.taskID)
-	return c.complete(s, savePath)
+	return c.complete(s, opts)
 }
 
 // waitLoop waits for TimedCaptureMode / DigitalTriggerCaptureMode to finish on
@@ -164,17 +179,19 @@ func (c *Controller) waitLoop(ctx context.Context, s *session) {
 	c.operation = ""
 	c.mu.Unlock()
 	c.log.Infof("采集已按模式自动结束: 任务=%s，开始保存/关闭", s.taskID)
-	if err := c.complete(s, ""); err != nil {
+	if err := c.complete(s, StopOptions{}); err != nil {
 		c.log.Errorf("自动完成采集失败（任务=%s）: %v", s.taskID, err)
 	}
 }
 
 // complete saves and closes a capture. It is only called by the goroutine or
 // call path that owns the session's completion.
-func (c *Controller) complete(s *session, explicitPath string) error {
+func (c *Controller) complete(s *session, opts StopOptions) error {
 	cfg := c.Config()
-	savePath := explicitPath
-	if savePath == "" && cfg.Output.AutoSave {
+	savePath := opts.SavePath
+	if opts.Discard {
+		savePath = ""
+	} else if savePath == "" && (opts.ForceSave || cfg.Output.AutoSave) {
 		savePath = cfg.CapturePath(time.Now())
 	}
 
@@ -214,7 +231,11 @@ func (c *Controller) complete(s *session, explicitPath string) error {
 		c.log.Infof("保存成功: %s", saved)
 	} else {
 		c.setSaveStage("skipped")
-		c.log.Infof("采集已结束，未启用自动保存（任务=%s）", s.taskID)
+		if opts.Discard {
+			c.log.Infof("采集已结束，本次数据未保存（任务=%s）", s.taskID)
+		} else {
+			c.log.Infof("采集已结束，未启用自动保存（任务=%s）", s.taskID)
+		}
 	}
 
 	c.closeCapture(s)

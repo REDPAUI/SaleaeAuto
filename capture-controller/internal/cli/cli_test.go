@@ -1,11 +1,27 @@
 package cli
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
 )
+
+func TestStopRejectsConflictingSaveFlags(t *testing.T) {
+	cases := [][]string{
+		{"--discard", "--save", "out.sal"},
+		{"--discard", "--force-save"},
+		{"--save", "out.sal", "--force-save"},
+		{"--all", "--save", "out.sal"},
+	}
+	for _, args := range cases {
+		var stdout, stderr bytes.Buffer
+		if code := runStop(args, Options{Stdout: &stdout, Stderr: &stderr}); code != 2 {
+			t.Fatalf("args %v: code = %d, want 2（stderr: %s）", args, code, stderr.String())
+		}
+	}
+}
 
 func TestServeArgsOnlyForwardsExistingConfig(t *testing.T) {
 	dir := t.TempDir()

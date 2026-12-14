@@ -103,39 +103,33 @@
     $('editSessionBanner').classList.toggle('show', editing);
     if (editing && $('editSessionName')) $('editSessionName').textContent = state.editingSession;
     $('configFileCard').style.display = multi ? 'none' : '';
-    renderPrimaryButton();
+    renderCaptureActions();
     applyDisabledState();
   }
 
-  function renderPrimaryButton() {
-    const btn = $('primaryBtn');
-    if (state.editingSession) {
-      btn.className = 'btn primary primary-action';
-      btn.textContent = '返回多设备';
-      btn.disabled = false;
+  function renderCaptureActions() {
+    const actions = $('captureActions');
+    const nav = $('navActionBtn');
+    const editing = !!state.editingSession;
+    const multi = !!state.multiMode;
+    actions.style.display = (editing || multi) ? 'none' : '';
+    nav.style.display = (editing || multi) ? '' : 'none';
+    if (editing) {
+      nav.textContent = '返回多设备';
+      nav.disabled = false;
       return;
     }
-    if (state.multiMode) {
-      btn.className = 'btn primary primary-action';
-      btn.textContent = '多设备 · 查看会话';
-      btn.disabled = false;
+    if (multi) {
+      nav.textContent = '多设备 · 查看会话';
+      nav.disabled = false;
       return;
     }
     const st = state.status.state;
-    let text = '开始采集', cls = 'btn primary primary-action', disabled = false;
-    if (state.pending) {
-      text = '处理中…'; cls = 'btn primary primary-action'; disabled = true;
-    } else if (st === 'CAPTURING') {
-      text = '停止并保存'; cls = 'btn danger primary-action';
-    } else if (st === 'STOPPING' || st === 'SAVING') {
-      text = '正在保存…'; cls = 'btn primary primary-action'; disabled = true;
-    } else if (st === 'CONNECTING') {
-      text = '连接中…'; cls = 'btn primary primary-action'; disabled = true;
-    }
-    if (!state.online && !state.pending && st !== 'CAPTURING') disabled = true;
-    btn.className = cls;
-    btn.textContent = text;
-    btn.disabled = disabled;
+    const busy = state.pending || st === 'STOPPING' || st === 'SAVING' || st === 'CONNECTING';
+    const capturing = st === 'CAPTURING';
+    $('startBtn').disabled = busy || !state.online || capturing;
+    $('stopBtn').disabled = busy || !capturing;
+    $('saveStopBtn').disabled = busy || !capturing;
   }
 
   function applyDisabledState() {

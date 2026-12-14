@@ -4,10 +4,8 @@
 package multiserver
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -15,6 +13,7 @@ import (
 	"github.com/w52bai/saleae-auto/capture-controller/internal/calibration"
 	"github.com/w52bai/saleae-auto/capture-controller/internal/config"
 	"github.com/w52bai/saleae-auto/capture-controller/internal/core"
+	"github.com/w52bai/saleae-auto/capture-controller/internal/httpx"
 	"github.com/w52bai/saleae-auto/capture-controller/internal/logging"
 	"github.com/w52bai/saleae-auto/capture-controller/internal/session"
 )
@@ -43,6 +42,7 @@ func NewServer(manager *session.Manager, log *logging.Logger, version string) *S
 	mux.HandleFunc("PUT /api/v1/config", s.handlePutConfig)
 	mux.HandleFunc("POST /api/v1/connect", s.handleConnect)
 	mux.HandleFunc("GET /api/v1/logs", s.handleLogs)
+	mux.HandleFunc("POST /api/v1/logs", s.handleClientLog)
 	mux.HandleFunc("GET /api/v1/calibration", s.handleCalibration)
 
 	// Multi-session routes.
@@ -55,7 +55,7 @@ func NewServer(manager *session.Manager, log *logging.Logger, version string) *S
 	mux.HandleFunc("POST /api/v1/sessions/start-all", s.handleStartAll)
 	mux.HandleFunc("POST /api/v1/sessions/stop-all", s.handleStopAll)
 
-	s.handler = loopbackOnly(mux)
+	s.handler = httpx.LoopbackOnly(mux, "只允许本机回环地址访问")
 	return s
 }
 
@@ -80,11 +80,11 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	if d, err := s.defaultSession(); err == nil {
 		health["state"] = d.Ctrl.Status().State
 	}
-	writeJSON(w, http.StatusOK, health)
+	httpx.WriteJSON(w, http.StatusOK, health)
 }
 
 func (s *Server) handleSessions(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"sessions": s.manager.Sessions()})
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"sessions": s.manager.Sessions()})
 }
 
 func (s *Server) handleSessionStatus(w http.ResponseWriter, r *http.Request) {
@@ -93,7 +93,7 @@ func (s *Server) handleSessionStatus(w http.ResponseWriter, r *http.Request) {
 		s.writeCoreError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, sess.Ctrl.Status())
+	httpx.WriteJSON(w, http.StatusOK, sess.Ctrl.Status())
 }
 
 func (s *Server) handleSessionGetConfig(w http.ResponseWriter, r *http.Request) {
@@ -102,13 +102,13 @@ func (s *Server) handleSessionGetConfig(w http.ResponseWriter, r *http.Request) 
 		s.writeCoreError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, cfg)
+	httpx.WriteJSON(w, http.StatusOK, cfg)
 }
 
 func (s *Server) handleSessionPutConfig(w http.ResponseWriter, r *http.Request) {
 	var cfg config.Config
-	if err := decodeJSON(r, &cfg); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_json", err.Error())
+	if err := httpx.DecodeJSON(r, &cfg); err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid_json", err.Error())
 		return
 	}
 	name := r.PathValue("name")
@@ -121,7 +121,7 @@ func (s *Server) handleSessionPutConfig(w http.ResponseWriter, r *http.Request) 
 		s.writeCoreError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, updated)
+	httpx.WriteJSON(w, http.StatusOK, updated)
 }
 
 func (s *Server) handleSessionStart(w http.ResponseWriter, r *http.Request) {
@@ -131,36 +131,53 @@ func (s *Server) handleSessionStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sess, _ := s.manager.Get(name)
-	writeJSON(w, http.StatusOK, sess.Ctrl.Status())
+	httpx.WriteJSON(w, http.StatusOK, sess.Ctrl.Status())
 }
 
 type stopRequest struct {
-	SavePath string `json:"save_path,omitempty"`
+	SavePath  string `json:"save_path,omitempty"`
+	Discard   bool   `json:"discard,omitempty"`
+	ForceSave bool   `json:"force_save,omitempty"`
 }
 
 func (s *Server) handleSessionStop(w http.ResponseWriter, r *http.Request) {
 	var req stopRequest
 	if r.ContentLength != 0 {
-		if err := decodeJSON(r, &req); err != nil {
-			writeError(w, http.StatusBadRequest, "invalid_json", err.Error())
+		if err := httpx.DecodeJSON(r, &req); err != nil {
+			httpx.WriteError(w, http.StatusBadRequest, "invalid_json", err.Error())
 			return
 		}
 	}
 	name := r.PathValue("name")
-	if err := s.manager.Stop(r.Context(), name, req.SavePath); err != nil {
+	if err := s.manager.StopWithOptions(r.Context(), name, core.StopOptions{
+		SavePath:  req.SavePath,
+		Discard:   req.Discard,
+		ForceSave: req.ForceSave,
+	}); err != nil {
 		s.writeCoreError(w, err)
 		return
 	}
 	sess, _ := s.manager.Get(name)
-	writeJSON(w, http.StatusOK, sess.Ctrl.Status())
+	httpx.WriteJSON(w, http.StatusOK, sess.Ctrl.Status())
 }
 
 func (s *Server) handleStartAll(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"results": s.manager.StartAll(r.Context())})
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"results": s.manager.StartAll(r.Context())})
 }
 
 func (s *Server) handleStopAll(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"results": s.manager.StopAll(r.Context())})
+	var req stopRequest
+	if r.ContentLength != 0 {
+		if err := httpx.DecodeJSON(r, &req); err != nil {
+			httpx.WriteError(w, http.StatusBadRequest, "invalid_json", err.Error())
+			return
+		}
+	}
+	results := s.manager.StopAllWithOptions(r.Context(), core.StopOptions{
+		Discard:   req.Discard,
+		ForceSave: req.ForceSave,
+	})
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"results": results})
 }
 
 // --- legacy routes, backed by the default session ---
@@ -171,7 +188,7 @@ func (s *Server) handleDevices(w http.ResponseWriter, r *http.Request) {
 		s.writeCoreError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"devices": d.Ctrl.Devices()})
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"devices": d.Ctrl.Devices()})
 }
 
 func (s *Server) handleRefreshDevices(w http.ResponseWriter, r *http.Request) {
@@ -184,7 +201,7 @@ func (s *Server) handleRefreshDevices(w http.ResponseWriter, r *http.Request) {
 		s.writeCoreError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"devices": d.Ctrl.Devices()})
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"devices": d.Ctrl.Devices()})
 }
 
 func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
@@ -193,7 +210,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		s.writeCoreError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, d.Ctrl.Status())
+	httpx.WriteJSON(w, http.StatusOK, d.Ctrl.Status())
 }
 
 type startRequest struct {
@@ -208,8 +225,8 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 	}
 	var req startRequest
 	if r.ContentLength != 0 {
-		if err = decodeJSON(r, &req); err != nil {
-			writeError(w, http.StatusBadRequest, "invalid_json", err.Error())
+		if err = httpx.DecodeJSON(r, &req); err != nil {
+			httpx.WriteError(w, http.StatusBadRequest, "invalid_json", err.Error())
 			return
 		}
 	}
@@ -223,7 +240,7 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 		s.writeCoreError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, d.Ctrl.Status())
+	httpx.WriteJSON(w, http.StatusOK, d.Ctrl.Status())
 }
 
 func (s *Server) handleStop(w http.ResponseWriter, r *http.Request) {
@@ -234,16 +251,20 @@ func (s *Server) handleStop(w http.ResponseWriter, r *http.Request) {
 	}
 	var req stopRequest
 	if r.ContentLength != 0 {
-		if err = decodeJSON(r, &req); err != nil {
-			writeError(w, http.StatusBadRequest, "invalid_json", err.Error())
+		if err = httpx.DecodeJSON(r, &req); err != nil {
+			httpx.WriteError(w, http.StatusBadRequest, "invalid_json", err.Error())
 			return
 		}
 	}
-	if err = d.Ctrl.Stop(r.Context(), req.SavePath); err != nil {
+	if err = d.Ctrl.StopWithOptions(r.Context(), core.StopOptions{
+		SavePath:  req.SavePath,
+		Discard:   req.Discard,
+		ForceSave: req.ForceSave,
+	}); err != nil {
 		s.writeCoreError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, d.Ctrl.Status())
+	httpx.WriteJSON(w, http.StatusOK, d.Ctrl.Status())
 }
 
 func (s *Server) handleGetConfig(w http.ResponseWriter, r *http.Request) {
@@ -252,7 +273,7 @@ func (s *Server) handleGetConfig(w http.ResponseWriter, r *http.Request) {
 		s.writeCoreError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, d.Ctrl.Config())
+	httpx.WriteJSON(w, http.StatusOK, d.Ctrl.Config())
 }
 
 func (s *Server) handlePutConfig(w http.ResponseWriter, r *http.Request) {
@@ -262,15 +283,15 @@ func (s *Server) handlePutConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var cfg config.Config
-	if err = decodeJSON(r, &cfg); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_json", err.Error())
+	if err = httpx.DecodeJSON(r, &cfg); err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid_json", err.Error())
 		return
 	}
 	if err = d.Ctrl.ApplyConfig(r.Context(), cfg); err != nil {
 		s.writeCoreError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, d.Ctrl.Config())
+	httpx.WriteJSON(w, http.StatusOK, d.Ctrl.Config())
 }
 
 type connectRequest struct {
@@ -285,8 +306,8 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 	}
 	var req connectRequest
 	if r.ContentLength != 0 {
-		if err = decodeJSON(r, &req); err != nil {
-			writeError(w, http.StatusBadRequest, "invalid_json", err.Error())
+		if err = httpx.DecodeJSON(r, &req); err != nil {
+			httpx.WriteError(w, http.StatusBadRequest, "invalid_json", err.Error())
 			return
 		}
 	}
@@ -298,7 +319,7 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 		s.writeCoreError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, d.Ctrl.Status())
+	httpx.WriteJSON(w, http.StatusOK, d.Ctrl.Status())
 }
 
 func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
@@ -306,15 +327,38 @@ func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
 	if raw := r.URL.Query().Get("since"); raw != "" {
 		v, err := strconv.ParseUint(raw, 10, 64)
 		if err != nil {
-			writeError(w, http.StatusBadRequest, "invalid_query", "since 必须是无符号整数")
+			httpx.WriteError(w, http.StatusBadRequest, "invalid_query", "since 必须是无符号整数")
 			return
 		}
 		since = v
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{
 		"entries":  s.manager.Logs(since),
 		"last_seq": s.manager.LastLogSeq(),
 	})
+}
+
+type clientLogRequest struct {
+	Level   string `json:"level"`
+	Message string `json:"message"`
+}
+
+func (s *Server) handleClientLog(w http.ResponseWriter, r *http.Request) {
+	var req clientLogRequest
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid_json", err.Error())
+		return
+	}
+	message := strings.TrimSpace(req.Message)
+	if message == "" {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid_log", "日志内容为空")
+		return
+	}
+	if len(message) > 4000 {
+		message = message[:4000]
+	}
+	s.manager.Logf(logging.ParseLevel(req.Level), "界面: %s", message)
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
 func (s *Server) handleCalibration(w http.ResponseWriter, r *http.Request) {
@@ -322,68 +366,20 @@ func (s *Server) handleCalibration(w http.ResponseWriter, r *http.Request) {
 	if len(dirs) == 0 {
 		dirs = calibration.DefaultRoots()
 	}
-	writeJSON(w, http.StatusOK, calibration.Scan(dirs...))
+	httpx.WriteJSON(w, http.StatusOK, calibration.Scan(dirs...))
 }
 
 func (s *Server) writeCoreError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, session.ErrSessionNotFound):
-		writeError(w, http.StatusNotFound, "not_found", err.Error())
+		httpx.WriteError(w, http.StatusNotFound, "not_found", err.Error())
 	case errors.Is(err, core.ErrInvalidConfig):
-		writeError(w, http.StatusBadRequest, "invalid_config", err.Error())
+		httpx.WriteError(w, http.StatusBadRequest, "invalid_config", err.Error())
 	case errors.Is(err, core.ErrBusy), errors.Is(err, core.ErrFinishing),
 		errors.Is(err, core.ErrNotCapturing), errors.Is(err, core.ErrNotConnected),
 		errors.Is(err, core.ErrNoDevice):
-		writeError(w, http.StatusConflict, "conflict", err.Error())
+		httpx.WriteError(w, http.StatusConflict, "conflict", err.Error())
 	default:
-		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
+		httpx.WriteError(w, http.StatusInternalServerError, "internal_error", err.Error())
 	}
-}
-
-func decodeJSON(r *http.Request, v any) error {
-	defer r.Body.Close()
-	r.Body = http.MaxBytesReader(nil, r.Body, 4<<20)
-	dec := json.NewDecoder(r.Body)
-	if err := dec.Decode(v); err != nil {
-		return fmt.Errorf("请求体不是有效的 JSON: %w", err)
-	}
-	return nil
-}
-
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(status)
-	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
-	_ = enc.Encode(v)
-}
-
-type errorBody struct {
-	Error struct {
-		Code    string `json:"code"`
-		Message string `json:"message"`
-	} `json:"error"`
-}
-
-func writeError(w http.ResponseWriter, status int, code, message string) {
-	var body errorBody
-	body.Error.Code = code
-	body.Error.Message = message
-	writeJSON(w, status, body)
-}
-
-func loopbackOnly(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		host, _, err := net.SplitHostPort(r.RemoteAddr)
-		if err != nil {
-			writeError(w, http.StatusForbidden, "forbidden", "无法识别客户端地址")
-			return
-		}
-		ip := net.ParseIP(host)
-		if !strings.EqualFold(host, "localhost") && (ip == nil || !ip.IsLoopback()) {
-			writeError(w, http.StatusForbidden, "forbidden", "只允许本机回环地址访问")
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
 }

@@ -14,7 +14,8 @@ go run ./cmd/capture-controller serve --mock
 
 # 终端控制（应用或 serve 正在运行时）
 go run ./cmd/capture-controller start
-go run ./cmd/capture-controller stop
+go run ./cmd/capture-controller stop --discard
+go run ./cmd/capture-controller stop --force-save
 go run ./cmd/capture-controller stop --save .\captures\wave.sal
 go run ./cmd/capture-controller status
 ```
@@ -25,9 +26,11 @@ go run ./cmd/capture-controller status
 go run ./cmd/capture-controller serve --multi configs/sessions.example.yaml
 go run ./cmd/capture-controller sessions
 go run ./cmd/capture-controller start --session DUT-A
-go run ./cmd/capture-controller stop --session DUT-A
+go run ./cmd/capture-controller stop --session DUT-A --discard
+go run ./cmd/capture-controller stop --session DUT-A --force-save
 go run ./cmd/capture-controller start --all
-go run ./cmd/capture-controller stop --all
+go run ./cmd/capture-controller stop --all --discard
+go run ./cmd/capture-controller stop --all --force-save
 ```
 
 ## 测试与构建

@@ -14,27 +14,30 @@
 | POST | `/api/v1/devices/refresh` | 刷新设备 |
 | GET | `/api/v1/capture/status` | 采集状态快照 |
 | POST | `/api/v1/capture/start` | 开始采集；请求体可选 `{config}` |
-| POST | `/api/v1/capture/stop` | 停止并保存；请求体可选 `{save_path}` |
+| POST | `/api/v1/capture/stop` | 停止采集；请求体可选 `{save_path, discard, force_save}` |
 | GET | `/api/v1/config` | 读取当前配置 |
 | PUT | `/api/v1/config` | 应用完整配置 |
 | POST | `/api/v1/connect` | 连接 Automation Server |
 | GET | `/api/v1/logs?since=N` | 增量日志 |
+| POST | `/api/v1/logs` | 写入界面/桌面错误；请求体 `{level, message}` |
 | GET | `/api/v1/calibration?dir=...` | 扫描校准目录 |
 
-`start` 不传请求体时使用控制器当前配置。`stop` 不传 `save_path` 时按配置
-中的输出目录/文件名保存。
+`start` 不传请求体时使用控制器当前配置。`stop` 不传参数时按配置中的
+`output.auto_save` 决定是否保存；`discard: true` 停止但不保存；
+`force_save: true` 强制按配置保存；`save_path` 指定保存路径。
 
 ### 多会话接口
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/api/v1/sessions` | 会话列表与状态 |
-| POST | `/api/v1/sessions/start-all` | 启动全部 |
-| POST | `/api/v1/sessions/stop-all` | 停止全部 |
+| POST | `/api/v1/sessions/start-all` | 启动全部会话 |
+| POST | `/api/v1/sessions/stop-all` | 停止全部会话；请求体可选 `{discard, force_save}` |
+| GET | `/api/v1/sessions/{name}/status` | 读取单个会话状态 |
 | GET | `/api/v1/sessions/{name}/config` | 读取会话配置 |
 | PUT | `/api/v1/sessions/{name}/config` | 更新会话配置 |
 | POST | `/api/v1/sessions/{name}/start` | 启动单个会话 |
-| POST | `/api/v1/sessions/{name}/stop` | 停止并保存单个会话 |
+| POST | `/api/v1/sessions/{name}/stop` | 停止单个会话；请求体可选 `{save_path, discard, force_save}` |
 
 多会话数量硬限制为 4。每个会话拥有独立 YAML 和输出文件。
 
@@ -58,7 +61,7 @@
 capture-controller serve [--config config.yaml] [--api host:port] [--mock]
 capture-controller serve --multi sessions.yaml [--api host:port] [--mock]
 capture-controller start [--config ...] [--api ...] [--mock] [--no-spawn] [--json]
-capture-controller stop [--save path] [--api ...] [--json]
+capture-controller stop [--discard | --force-save | --save path] [--api ...] [--json]
 capture-controller status [--session name] [--api ...] [--json]
 capture-controller devices [--api ...] [--json]
 capture-controller sessions [--api ...] [--json]
@@ -78,7 +81,7 @@ Energy 与 Windows shim 暴露相同名称：
 | 通道 | 作用 |
 | --- | --- |
 | `api` | 代理 `/api/v1/` 请求 |
-| `app.info` | 版本、平台、服务地址、CLI 路径 |
+| `app.info` | 版本、配套 Headless 版本（`headless_version`）、平台、服务地址、CLI 路径 |
 | `service.ensure` | 确保控制器运行 |
 | `service.restart` | 重启/切换单或多会话服务 |
 | `headless.ensure` | 启动/复用 Headless server |
@@ -142,5 +145,8 @@ sessions:
   - name: DUT-B
     config: ./session-b.yaml
 ```
+
+未启用数字或模拟通道时，对应 `sample_rate` 可以保存为 0，也可以保留用户填写
+的数值；开始采集发送给 Automation Server 时会忽略未启用一侧的采样率。
 
 完整示例见 `capture-controller/configs/`。字段修改必须保持向后兼容。
