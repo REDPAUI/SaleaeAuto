@@ -17,10 +17,15 @@
     let page = hash;
     if (!page) { try { page = localStorage.getItem('saleae.page') || ''; } catch (_) {} }
     showPage(page || 'capture');
-    await initModeConfigPaths();
     renderServerMode();
     renderConfigFileWidgets();
     openModeChooser();
+    initModeConfigPaths()
+      .then(() => {
+        renderServerMode();
+        renderConfigFileWidgets();
+      })
+      .catch((e) => reportUIError('初始化配置路径失败: ' + e.message));
 
     pollStatus();
     setInterval(pollStatus, 1200);

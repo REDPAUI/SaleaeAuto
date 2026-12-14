@@ -10,6 +10,8 @@
       const statusKind = sess.status && (sess.status.device_kind || (sess.status.devices && sess.status.devices[0] && sess.status.devices[0].kind));
       const known = state.devices.find((d) => cfg && cfg.logic2 && d.id === cfg.logic2.device_id);
       state.editingDeviceKind = statusKind || (known && known.kind) || '';
+      state.configSeq++;
+      state.configDirty = false;
       state.cfg = normalizeConfig(cfg);
       fillConfigWidgets();
       renderStatus();
@@ -29,6 +31,8 @@
     void loadSessions();
     try {
       const cfg = await api('GET', '/api/v1/config', null, 8000);
+      state.configSeq++;
+      state.configDirty = false;
       state.cfg = normalizeConfig(cfg);
       fillConfigWidgets();
     } catch (_) {}
@@ -37,64 +41,68 @@
   async function applySessionConfig() {
     const name = state.editingSession;
     if (!name) return;
-    try {
-      const cfg = collectConfig();
-      const applied = await api('PUT', `/api/v1/sessions/${encodeURIComponent(name)}/config`, cfg, 15000);
-      state.cfg = normalizeConfig(applied || cfg);
-      fillConfigWidgets();
-      const path = state.editingSessionConfigPath || ((state.sessions.find((s) => s.name === name) || {}).config);
-      if (path) {
-        const written = await ipcCall('config.write', [{ path, mode: 'Headless_server', config: state.cfg }]);
-        if (!written || !written.ok) throw new Error((written && written.error) || '写入设备 YAML 失败');
-      }
-      setConfigFeedback(`会话 ${name} 配置已应用。`, 'ok');
-      toast(`会话 ${name} 配置已应用`, 'ok', 4000);
-      void loadSessions();
-    } catch (e) {
+    let cfg;
+    try { cfg = collectConfig(); } catch (e) {
       setConfigFeedback(e.message, 'err');
       toast(e.message, 'err', 6000);
+      return;
     }
+    const seq = ++state.configSeq;
+    state.configDirty = true;
+    await queueConfigWrite(async () => {
+      if (seq !== state.configSeq) return;
+      try {
+        const applied = await api('PUT', `/api/v1/sessions/${encodeURIComponent(name)}/config`, cfg, 15000);
+        if (seq !== state.configSeq) return;
+        state.cfg = normalizeConfig(applied || cfg);
+        fillConfigWidgets();
+        const path = state.editingSessionConfigPath || ((state.sessions.find((s) => s.name === name) || {}).config);
+        if (path) {
+          const written = await ipcCall('config.write', [{ path, mode: 'Headless_server', config: state.cfg }]);
+          if (!written || !written.ok) throw new Error((written && written.error) || '写入设备 YAML 失败');
+        }
+        setConfigFeedback(`会话 ${name} 配置已应用。`, 'ok');
+        toast(`会话 ${name} 配置已应用`, 'ok', 4000);
+        void loadSessions();
+      } catch (e) {
+        if (seq !== state.configSeq) return;
+        setConfigFeedback(e.message, 'err');
+        toast(e.message, 'err', 6000);
+      }
+    });
   }
   async function applyConfig() {
     if (state.editingSession) { await applySessionConfig(); return; }
-    try {
-      const cfg = collectConfig();
-      const applied = await api('PUT', '/api/v1/config', cfg, 12000);
-      state.cfg = normalizeConfig(applied || cfg);
-      fillConfigWidgets();
-      persistConfig(state.cfg);
-      await autoSaveYaml(state.cfg);
-      setConfigFeedback('配置已应用。', 'ok');
-      toast('配置已应用', 'ok');
-    } catch (e) {
+    let cfg;
+    try { cfg = collectConfig(); } catch (e) {
       setConfigFeedback(e.message, 'err');
       toast(e.message, 'err', 5000);
-    }
-  }
-
-  async function primaryAction() {
-    if (state.editingSession) { await exitSessionEdit(); return; }
-    if (state.multiMode) { showPage('sessions'); return; }
-    if (state.pending) return;
-    if (state.status.state === 'CAPTURING') {
-      const ok = await confirmDialog('停止并保存', '停止当前采集并写入 .sal 文件？保存可能需要数分钟。', '停止并保存', true);
-      if (!ok) return;
-      state.pending = true;
-      renderStatus();
-      try {
-        const st = await api('POST', '/api/v1/capture/stop', {}, 180000);
-        state.status = st || state.status;
-        toast('采集已停止并保存', 'ok');
-        await pollStatus();
-      } catch (e) {
-        toast(e.message, 'err', 6000);
-        flash('captureError', e.message, 'err');
-      } finally {
-        state.pending = false;
-        renderStatus();
-      }
       return;
     }
+    const seq = ++state.configSeq;
+    state.configDirty = true;
+    await queueConfigWrite(async () => {
+      if (seq !== state.configSeq) return;
+      try {
+        const applied = await api('PUT', '/api/v1/config', cfg, 12000);
+        if (seq !== state.configSeq) return;
+        state.cfg = normalizeConfig(applied || cfg);
+        fillConfigWidgets();
+        persistConfig(state.cfg);
+        await autoSaveYaml(state.cfg);
+        setConfigFeedback('配置已应用。', 'ok');
+        toast('配置已应用', 'ok');
+      } catch (e) {
+        if (seq !== state.configSeq) return;
+        setConfigFeedback(e.message, 'err');
+        toast(e.message, 'err', 5000);
+      }
+    });
+  }
+
+  async function startCapture() {
+    if (state.editingSession || state.multiMode || state.pending) return;
+    if (state.status.state === 'CAPTURING') return;
     if (!state.online) {
       toast('控制器服务未连接', 'warn');
       return;
@@ -108,6 +116,8 @@
       return;
     }
     state.pending = true;
+    state.configSeq++;
+    state.configDirty = true;
     renderStatus();
     try {
       const st = await api('POST', '/api/v1/capture/start', { config: cfg }, 20000);
@@ -126,6 +136,40 @@
       state.pending = false;
       renderStatus();
     }
+  }
+
+  async function stopCapture(discard) {
+    if (state.editingSession || state.multiMode || state.pending) return;
+    if (state.status.state !== 'CAPTURING') return;
+    const ok = await confirmDialog(
+      discard ? '停止（不保存）' : '保存并停止',
+      discard
+        ? '停止当前采集，并且不保存本次数据？下次开始后本次数据不可恢复。'
+        : '停止当前采集并保存 .sal 文件？保存可能需要数分钟。',
+      discard ? '停止不保存' : '保存并停止',
+      true
+    );
+    if (!ok) return;
+    state.pending = true;
+    renderStatus();
+    try {
+      const body = discard ? { discard: true } : { force_save: true };
+      const st = await api('POST', '/api/v1/capture/stop', body, 180000);
+      state.status = st || state.status;
+      toast(discard ? '采集已停止，本次数据未保存' : '采集已停止并保存', discard ? 'warn' : 'ok');
+      await pollStatus();
+    } catch (e) {
+      toast(e.message, 'err', 6000);
+      flash('captureError', e.message, 'err');
+    } finally {
+      state.pending = false;
+      renderStatus();
+    }
+  }
+
+  async function navAction() {
+    if (state.editingSession) { await exitSessionEdit(); return; }
+    if (state.multiMode) showPage('sessions');
   }
 
   async function refreshDevices() {
@@ -167,17 +211,28 @@
       state.cfg = normalizeConfig(state.cfg);
       fillConfigWidgets();
     }
-    try {
-      const cfg = collectConfig();
-      const applied = await api('PUT', '/api/v1/config', cfg, 12000);
-      state.cfg = normalizeConfig(applied || cfg);
-      fillConfigWidgets();
-      persistConfig(state.cfg);
-      autoSaveYaml(state.cfg);
-      toast('已选择设备 ' + d.id, 'ok');
-    } catch (e) {
+    let cfg;
+    try { cfg = collectConfig(); } catch (e) {
       toast(e.message, 'err', 5000);
+      return;
     }
+    const seq = ++state.configSeq;
+    state.configDirty = true;
+    await queueConfigWrite(async () => {
+      if (seq !== state.configSeq) return;
+      try {
+        const applied = await api('PUT', '/api/v1/config', cfg, 12000);
+        if (seq !== state.configSeq) return;
+        state.cfg = normalizeConfig(applied || cfg);
+        fillConfigWidgets();
+        persistConfig(state.cfg);
+        autoSaveYaml(state.cfg);
+        toast('已选择设备 ' + d.id, 'ok');
+      } catch (e) {
+        if (seq !== state.configSeq) return;
+        toast(e.message, 'err', 5000);
+      }
+    });
   }
 
   async function loadCalibration() {

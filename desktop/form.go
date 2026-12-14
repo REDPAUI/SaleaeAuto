@@ -33,6 +33,9 @@ func (m *TMainForm) FormCreate(sender lcl.IObject) {
 	m.AddOnWindowClose(func(sender lcl.IObject, action *types.TCloseAction) {
 		shutdownServices()
 	})
+	m.SetOnDestroy(func(sender lcl.IObject) {
+		shutdownServices()
+	})
 
 	m.TWindow.FormCreate(sender)
 }

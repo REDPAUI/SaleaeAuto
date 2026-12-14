@@ -19,6 +19,7 @@
 | `cmd/capture-controller/calibration.go` | 校准扫描/部署命令 |
 | `internal/api/server.go` | HTTP 路由、请求体处理 |
 | `internal/api/client.go` | CLI 使用的 HTTP 客户端 |
+| `internal/httpx/httpx.go` | 单/多会话共用的 JSON、错误响应与回环校验 |
 | `internal/core/controller.go` | 状态机、配置应用、连接、设备选择 |
 | `internal/core/capture.go` | 开始/停止、等待、保存与失败收尾 |
 | `internal/core/status.go` | 状态快照结构 |
@@ -30,6 +31,7 @@
 | `internal/cli/cli.go` | CLI 入口、Options、用法 |
 | `internal/cli/commands.go` | start/stop/status/devices/sessions 输出 |
 | `internal/cli/service.go` | 服务探测、自动拉起、可执行文件定位 |
+| `internal/cli/proc_unix.go` / `proc_windows.go` | 按平台配置脱离进程属性 |
 | `internal/multiserver/server.go` | 多会话 HTTP 路由 |
 | `internal/session/config.go` | sessions YAML |
 | `internal/session/manager.go` | 会话运行时管理 |
@@ -43,22 +45,31 @@
 | `configs/` | 单/多设备 YAML 示例 |
 | `proto/`、`tools/protogen/` | 官方 proto 与生成工具 |
 
+各包下的 `*_test.go` 为对应单元测试；`internal/saleae/pb/` 为 protoc 生成代码。
+
 ## desktop
 
 | 路径 | 功能 |
 | --- | --- |
+| `doc.go` | 包说明与根目录 Go 文件平台/职责分组 |
 | `main.go` / `form.go` | macOS Energy WV 入口与主窗口 |
 | `native_darwin.go` | 定位 app 内 `libenergy.dylib` |
 | `app_windows.go` | Windows WebView2 壳、资源服务、IPC shim |
 | `service.go` | 控制器进程生命周期与重启 |
 | `headless.go` | Headless server 生命周期 |
 | `api_proxy.go` | 本机 HTTP 代理、app.info |
+| `web_assets.go` | 内嵌 `web/` 单页界面 |
+| `logging.go` | 桌面壳与界面错误写入 `service/desktop.log` |
+| `shell_unix.go` | 在 `~/.zshrc`/`~/.bashrc` 安装 `saleae` 命令与别名 |
+| `shell_windows.go` | 在用户 PATH 的 `WindowsApps` 安装 `saleae.cmd`/`capture-controller.cmd` |
 | `config_file.go` | YAML 路径、读写、模板 |
 | `multi_config.go` | sessions YAML、多设备模板/限制 |
 | `ipc_bridge.go` | Energy IPC 注册 |
 | `picker_darwin.go` / `picker_windows.go` | 原生文件/目录选择 |
 | `icon_windows.go` | Windows 窗口图标 |
-| `service_windows_*.go` | 按架构嵌入控制器 |
+| `service_windows_*.go` | 按架构嵌入控制器与 Windows 进程属性 |
+| `service_other.go` | 非 Windows 的空进程属性实现 |
+| `helpers_test.go` | 配置路径、IPC 参数与服务地址测试 |
 | `cmd/windows-launcher/` | 单 exe 外层启动器 |
 | `macservice/` | macOS 11 服务构建副本 |
 | `scripts/` | Windows/macOS 构建、fat 工具、图标工具 |

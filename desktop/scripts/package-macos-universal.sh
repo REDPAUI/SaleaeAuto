@@ -49,8 +49,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleName</key><string>Saleae Capture Controller</string>
   <key>CFBundleDisplayName</key><string>Saleae 自动抓波控制器</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.2.1</string>
-  <key>CFBundleVersion</key><string>0.2.1</string>
+  <key>CFBundleShortVersionString</key><string>0.2.23</string>
+  <key>CFBundleVersion</key><string>0.2.23</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>CFBundleSignature</key><string>proj</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
@@ -100,7 +100,7 @@ chmod +x "$APP/Contents/MacOS/SaleaeCaptureController" \
 
 python "$ROOT/scripts/check-macos-release.py" "$APP"
 
-OUT="$ROOT/dist/SaleaeCaptureController-macos-universal-0.2.1.tar.gz"
+OUT="$ROOT/dist/SaleaeCaptureController-macos-universal-0.2.23.tar.gz"
 tar --mode=755 -C "$ROOT/dist/mac-universal" -czf "$OUT" SaleaeCaptureController.app run-macos.command
 echo "$OUT"
 ls -lh "$OUT"

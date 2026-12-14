@@ -12,6 +12,6 @@
 - `capture-controller-windows-arm64.exe`
 - `capture-service-amd64`
 - `capture-service-arm64`
-- `cmd/windows-launcher/payloads.zip`
+- `desktop/cmd/windows-launcher/payloads.zip`
 
 这些文件由 `desktop/scripts/` 下的构建脚本生成；不要手工修改或提交。

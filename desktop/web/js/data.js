@@ -2,7 +2,9 @@
 
   /* ---------------- data loading ---------------- */
   async function loadConfig() {
+    const seq = state.configSeq;
     const cfg = await api('GET', '/api/v1/config');
+    if (state.configDirty || seq !== state.configSeq) return;
     state.cfg = normalizeConfig(cfg);
     if (!state.cfg.logic2.device_id) {
       const d = selectedDevice();
@@ -22,6 +24,9 @@
       if (info && typeof info === 'object') {
         state.info = info;
         $('aboutVersion').textContent = info.version || '—';
+        if (info.headless_version && $('aboutHeadlessVersion')) {
+          $('aboutHeadlessVersion').textContent = info.headless_version;
+        }
         $('aboutPlatform').textContent = `${info.platform || '—'} / ${info.arch || '—'}`;
         $('apiBase').value = info.base_url || serviceBase();
         $('servicePathBox').textContent = info.base_url || serviceBase();
@@ -69,9 +74,19 @@
     if (state.polling) return;
     state.polling = true;
     try {
+      if (!state._pollReqLogged) {
+        state._pollReqLogged = true;
+        reportUILog('info', 'pollStatus 请求开始');
+      }
       const st = await api('GET', '/api/v1/capture/status', null, 4000);
+      if (!state._pollRespLogged) {
+        state._pollRespLogged = true;
+        reportUILog('info', 'pollStatus API 返回');
+      }
+      state.lastPollError = '';
       const wasOnline = state.online;
       state.online = true;
+      if (!wasOnline) reportUILog('info', '界面已连接控制器 ' + serviceBase());
       state.status = st || {};
       if (Array.isArray(state.status.devices) && state.status.devices.length) {
         applyDevices(state.status.devices);
@@ -80,9 +95,24 @@
       if (!wasOnline) {
         $('serviceBanner').classList.remove('show');
         try {
-          await Promise.all([loadConfig(), loadDevices()]);
-          await restoreSavedConfig();
-          if (state.modeReady) await applyServerMode();
+          if (state.serverMode === 'logic2_server' && state.configSynced && state.cfg) {
+            const cfg = currentConfigForService();
+            if (cfg) {
+              await queueConfigWrite(async () => {
+                await api('PUT', '/api/v1/config', cfg, 12000);
+              });
+            }
+            await loadDevices().catch(() => {});
+            renderStatus();
+          } else if (state.serverMode !== 'logic2_server') {
+            await loadDevices().catch(() => {});
+            if (state.modeReady) await applyServerMode();
+          } else {
+            await Promise.all([loadConfig(), loadDevices()]);
+            await restoreSavedConfig();
+            state.configSynced = true;
+            if (state.modeReady) await applyServerMode();
+          }
         } catch (e) {
           flash('captureError', e.message, 'err');
         }
@@ -93,6 +123,11 @@
       await pollLogs();
       if (state.page === 'sessions' && !state.sessionsLoading) loadSessions();
     } catch (e) {
+      const msg = (e && (e.stack || e.message)) || String(e);
+      if (state.lastPollError !== msg) {
+        state.lastPollError = msg;
+        reportUIError('pollStatus 失败: ' + msg);
+      }
       markOffline(e);
     } finally {
       state.polling = false;
@@ -132,10 +167,19 @@
     try {
       const res = await ipcCall('service.ensure', []);
       if (res && res.ok === false) throw new Error(res.error || '服务启动失败');
-      await pollStatus();
-      if (state.online) toast('控制器服务已连接', 'ok');
-      else toast('服务仍未就绪，请查看日志', 'warn', 5000);
+      for (let i = 0; i < 6; i++) {
+        await pollStatus();
+        if (state.online) break;
+        await new Promise((resolve) => setTimeout(resolve, 300));
+      }
+      if (state.online) {
+        toast('控制器服务已连接', 'ok');
+      } else {
+        reportUILog('warn', '服务仍未就绪: ' + serviceBase());
+        toast('服务仍未就绪，请查看日志', 'warn', 5000);
+      }
     } catch (e) {
+      reportUIError('retryService 失败: ' + ((e && (e.stack || e.message)) || e));
       $('serviceBannerText').textContent = ' ' + e.message;
       toast(e.message, 'err', 6000);
     } finally {

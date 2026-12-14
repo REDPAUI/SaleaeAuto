@@ -29,24 +29,29 @@
     }
     const base = serviceBase();
     const isWindows = (state.info && state.info.platform === 'windows') || /^Win/i.test(navigator.platform || '');
+    const headless = state.serverMode === 'Headless_server';
     const sessionName = (state.sessions && state.sessions[0] && state.sessions[0].name) || 'DUT-A';
     const sessionArg = /^[\w.-]+$/.test(sessionName) ? sessionName : `"${sessionName}"`;
-    const sessionFile = String(sessionName).replace(/[^\w.-]+/g, '_');
     const curl = isWindows ? 'curl.exe' : 'curl';
-    let run = '';
     const cli = [];
     if (path) {
-      if (isWindows) {
-        cli.push('# Windows PowerShell；cmd 请把 $CLI 换成完整路径并去掉行首 &', `$CLI = "${path}"`, '');
-        run = '& $CLI';
-      } else {
-        cli.push(`CLI="${path}"`, '');
-        run = '"$CLI"';
-      }
       cli.push(
-        `${run} start`,
-        `${run} stop`,
-        `${run} stop --save "./captures/terminal.sal"`,
+        headless ? '# 当前：Headless 模式（默认会话也支持 saleae start/stop）' : '# 当前：Logic 2 模式（单设备）',
+        '# 应用启动时已自动安装 saleae 命令',
+        isWindows ? '# Windows：新开 cmd/PowerShell 即可' : '# macOS/Linux：首次使用请重开终端，或 source ~/.zshrc / ~/.bashrc',
+        '',
+        '# 开始 / 查看状态',
+        'saleae status',
+        'saleae devices',
+        'saleae start',
+        '',
+        '# 停止（不保存 / 保存并停止 / 指定路径）',
+        'saleae stop --discard',
+        'saleae stop --force-save',
+        'saleae stop --save ./captures/wave.sal',
+        '',
+        '# 若 saleae 命令不可用，可使用当前运行时 CLI 路径：',
+        isWindows ? `& "${path}" status` : `"${path}" status`
       );
     } else {
       const err = state.info && state.info.cli_error;
@@ -57,17 +62,21 @@
     const multi = [];
     if (path) {
       multi.push(
-        '# 查看会话名',
-        `${run} sessions`,
+        '# Headless 多会话（最多 4 台设备）',
+        'saleae sessions',
         '',
-        `# 单会话（${sessionName} 替换为实际名称）`,
-        `${run} start --session ${sessionArg}`,
-        `${run} stop --session ${sessionArg}`,
-        `${run} stop --session ${sessionArg} --save "./captures/${sessionFile}-terminal.sal"`,
+        `# 单会话（${sessionName} 替换为实际名称；1 台设备也这样用）`,
+        `saleae start --session ${sessionArg}`,
+        `saleae status --session ${sessionArg}`,
+        `saleae stop --session ${sessionArg} --discard`,
+        `saleae stop --session ${sessionArg} --force-save`,
         '',
         '# 全部会话',
-        `${run} start --all`,
-        `${run} stop --all`,
+        'saleae start --all',
+        'saleae stop --all --discard',
+        'saleae stop --all --force-save',
+        '',
+        '# 备注：Logic 2 模式不使用 --session/--all'
       );
     } else {
       multi.push('# 启动应用后这里会显示多设备命令');
@@ -76,15 +85,20 @@
 
     const encoded = encodeURIComponent(sessionName);
     const examples = [
-      '# 单设备 / 单会话（使用控制器当前配置）',
+      '# Logic 2 单设备 / Headless 默认会话（使用控制器当前配置）',
       `${curl} -s ${base}/api/v1/capture/status`,
       `${curl} -s -X POST ${base}/api/v1/capture/start`,
-      `${curl} -s -X POST ${base}/api/v1/capture/stop`,
+      `${curl} -s -X POST -H "Content-Type: application/json" -d '{"discard":true}' ${base}/api/v1/capture/stop`,
+      `${curl} -s -X POST -H "Content-Type: application/json" -d '{"force_save":true}' ${base}/api/v1/capture/stop`,
+      '# stop 默认按 output.auto_save；discard 不保存；force_save 强制保存',
       '',
-      '# 多设备（DUT-A 替换为实际会话名）',
+      '# Headless 多会话（DUT-A 替换为实际会话名）',
       `${curl} -s ${base}/api/v1/sessions`,
       `${curl} -s -X POST ${base}/api/v1/sessions/${encoded}/start`,
-      `${curl} -s -X POST ${base}/api/v1/sessions/${encoded}/stop`,
+      `${curl} -s -X POST -H "Content-Type: application/json" -d '{"discard":true}' ${base}/api/v1/sessions/${encoded}/stop`,
+      `${curl} -s -X POST -H "Content-Type: application/json" -d '{"force_save":true}' ${base}/api/v1/sessions/${encoded}/stop`,
+      `${curl} -s -X POST ${base}/api/v1/sessions/start-all`,
+      `${curl} -s -X POST -H "Content-Type: application/json" -d '{"force_save":true}' ${base}/api/v1/sessions/stop-all`,
     ];
     if ($('apiCommands')) $('apiCommands').textContent = examples.join('\n');
   }
@@ -190,19 +204,25 @@
             ? 'Headless Server 与多会话控制器已重启，sessions YAML 已重新载入。'
             : '多会话控制器已重启，并已重新载入 sessions YAML。', external ? 'warn' : 'ok');
       } else {
+        const seq = ++state.configSeq;
+        state.configDirty = true;
         const sr = await ipcCall('service.restart', [{ mode: 'logic2_server', force: true }]);
         if (!sr || !sr.ok) throw new Error((sr && sr.error) || '控制器重启失败');
         external = !!sr.reused;
         if (cfg) {
-          const applied = await api('PUT', '/api/v1/config', cfg, 15000);
-          state.cfg = normalizeConfig(applied || cfg);
-          const addr = (state.serverAddr.logic2_server || '').trim();
-          if (addr) {
-            await api('POST', '/api/v1/connect', { address: addr }, 20000);
-            state.cfg.logic2.address = addr;
-          }
-          state.pendingServer = false;
-          persistConfig(state.cfg);
+          await queueConfigWrite(async () => {
+            if (seq !== state.configSeq) return;
+            const applied = await api('PUT', '/api/v1/config', cfg, 15000);
+            if (seq !== state.configSeq) return;
+            state.cfg = normalizeConfig(applied || cfg);
+            const addr = (state.serverAddr.logic2_server || '').trim();
+            if (addr) {
+              await api('POST', '/api/v1/connect', { address: addr }, 20000);
+              state.cfg.logic2.address = addr;
+            }
+            state.pendingServer = false;
+            persistConfig(state.cfg);
+          });
         }
         await loadDevices().catch(() => {});
         renderAutomationHelp();

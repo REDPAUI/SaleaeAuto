@@ -55,6 +55,7 @@ Windows 控制器由构建脚本嵌入桌面单 exe；macOS 控制器作为 Univ
 - `cmd/capture-controller/`：进程入口。`main.go` 负责分发，`serve.go` 负责
   单/多会话服务生命周期，`calibration.go` 负责校准命令。
 - `internal/api/`：HTTP 路由、JSON 客户端与宽松请求体处理。
+- `internal/httpx/`：单/多会话共用的 JSON 编解码、错误响应与回环校验。
 - `internal/core/`：采集状态机、配置应用、连接/启动/停止/保存。
 - `internal/saleae/`：gRPC 后端和 Automation API 适配。
 - `internal/mock/`：无硬件模拟后端，仅用于验证完整链路。
@@ -67,15 +68,18 @@ Windows 控制器由构建脚本嵌入桌面单 exe；macOS 控制器作为 Univ
 
 ## desktop 模块
 
+- `doc.go`：包说明；根目录 Go 文件按平台与职责分组的索引。
 - `main.go`、`form.go`、`native_darwin.go`：macOS Energy WV 入口与窗口。
 - `app_windows.go`：Windows 纯 Go WebView2 壳、资源服务和 IPC shim。
-- `service.go`：控制器进程的启动、复用、重启、关闭与日志。
+- `service.go`：控制器进程的启动、复用、重启、关闭与日志；应用退出时停止自有服务并清理运行时 CLI。
 - `headless.go`：Headless server 的启动、复用和停止。
-- `api_proxy.go`：桌面 IPC 到控制器 HTTP 的本机代理与超时。
+- `api_proxy.go`：桌面 IPC 到控制器 HTTP 的本机代理与超时；`app.info` 提供应用版本、配套 `headless_version` 与 CLI 路径。
 - `config_file.go`、`multi_config.go`：YAML 路径、模板、多设备配置。
 - `ipc_bridge.go`、`picker_*`：Energy IPC 与原生选择器。
-- `service_windows_*.go`：按架构嵌入的控制器二进制。
-- `web/`：单页界面，详见 `docs/INDEX.md`。
+- `service_windows_*.go`、`service_other.go`：按架构嵌入控制器及平台进程属性。
+- `web_assets.go`、`web/`：内嵌单页界面，详见 `docs/INDEX.md`。
+- `logging.go`：桌面壳、IPC 与界面错误写入 `service/desktop.log`。
+- `shell_unix.go` / `shell_windows.go`：应用启动时安装 `saleae` 命令（macOS/Linux 写 shell 函数，Windows 写 `.cmd` shim），读取 `~/.saleae/cli-path` 指向当前运行时 CLI。
 - `macservice/`：macOS 11 服务构建副本，内部包与 controller 同步。
 
 ## 平台与打包
@@ -89,8 +93,12 @@ Windows 控制器由构建脚本嵌入桌面单 exe；macOS 控制器作为 Univ
 
 ## 数据与配置位置
 
-- Windows controller 数据：`%LOCALAPPDATA%\SaleaeCaptureController\service\`。
-- macOS controller 数据：`~/Library/Application Support/SaleaeCaptureController/service/`。
+- controller 数据默认优先：`<应用所在目录>/SaleaeCaptureController/service/`。
+- 应用目录不可写时回退：
+  - Windows：`%LOCALAPPDATA%\SaleaeCaptureController\service\`
+  - macOS：`~/Library/Application Support/SaleaeCaptureController/service/`
+- 可用 `SALAE_DATA_DIR` 显式指定 service 数据目录（验证/测试使用）。
+- 应用打开时释放运行时 CLI 到 `service/bin/`，关闭应用并停止服务后清理；配置、日志和抓波文件保留。
 - 默认 YAML：与 service 数据目录同级的 `logic2_server.yaml` /
   `Headless_server.sessions.yaml`。
 - 校准目录目前仅确认 macOS：

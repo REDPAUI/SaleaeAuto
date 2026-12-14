@@ -14,7 +14,10 @@ import (
 
 // 桌面 IPC 到本机控制器 HTTP 的代理；限制路径前缀、回环来源和单次超时。
 
-const appVersion = "0.2.1"
+const appVersion = "0.2.23"
+
+// headlessVersion 是配套的 Saleae logic_automation_server 版本。
+const headlessVersion = "2.4.45-insider.1"
 
 type apiCall struct {
 	Method    string          `json:"method"`
@@ -83,6 +86,7 @@ func proxyAPICall(call apiCall) apiReply {
 	}
 	resp, err := localHTTP.Do(req)
 	if err != nil {
+		desktopLogf("代理请求失败 %s %s: %v", call.Method, call.Path, err)
 		return apiReply{Error: "请求控制器服务失败: " + err.Error()}
 	}
 	defer resp.Body.Close()
@@ -111,6 +115,7 @@ func proxyAPICall(call apiCall) apiReply {
 		if len(msg) > 500 {
 			msg = msg[:500] + "…"
 		}
+		desktopLogf("代理请求返回错误 %s %s -> HTTP %d: %s", call.Method, call.Path, resp.StatusCode, msg)
 		return apiReply{Status: resp.StatusCode, Error: msg}
 	}
 	return apiReply{OK: true, Status: resp.StatusCode, Data: parsed}
@@ -127,11 +132,12 @@ func serviceEnsureReply() map[string]any {
 
 func appInfoReply() map[string]any {
 	reply := map[string]any{
-		"version":  appVersion,
-		"platform": runtime.GOOS,
-		"arch":     runtime.GOARCH,
-		"base_url": serviceBaseURL(),
-		"service":  serviceHealthy(),
+		"version":          appVersion,
+		"headless_version": headlessVersion,
+		"platform":         runtime.GOOS,
+		"arch":             runtime.GOARCH,
+		"base_url":         serviceBaseURL(),
+		"service":          serviceHealthy(),
 	}
 	if path, err := serviceBinaryPath(); err == nil {
 		reply["cli_path"] = path

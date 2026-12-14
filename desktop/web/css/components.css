@@ -61,14 +61,14 @@ input:hover, select:hover, textarea:hover { border-color: #c0c4cc; }
 input:focus, select:focus, textarea:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(64, 158, 255, 0.12); }
 input::placeholder, textarea::placeholder { color: var(--placeholder); }
 input:disabled, select:disabled, textarea:disabled { background: #f5f7fa; color: var(--placeholder); cursor: not-allowed; }
-select { appearance: none; padding-right: 28px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23909399' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 9px center; }
+select { -webkit-appearance: none; appearance: none; padding-right: 28px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23909399' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 9px center; }
 input.mono, .mono { font-family: var(--mono); font-size: 12px; }
 .input-suffix { position: relative; }
 .input-suffix span { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); color: var(--placeholder); font-size: 11px; pointer-events: none; }
 .input-suffix input { padding-right: 42px; }
 
 .check { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--regular); cursor: pointer; }
-.check input { appearance: none; width: 15px; height: 15px; border: 1px solid var(--border); border-radius: 4px; background: #fff; margin: 0; position: relative; cursor: pointer; transition: 0.15s; flex: 0 0 auto; }
+.check input { -webkit-appearance: none; appearance: none; width: 15px; height: 15px; border: 1px solid var(--border); border-radius: 4px; background: #fff; margin: 0; position: relative; cursor: pointer; transition: 0.15s; flex: 0 0 auto; }
 .check input:checked { background: var(--primary); border-color: var(--primary); }
 .check input:checked::after { content: ""; position: absolute; left: 4.5px; top: 1px; width: 4px; height: 8px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .check input:disabled { background: #f5f7fa; cursor: not-allowed; }
@@ -123,7 +123,7 @@ input.mono, .mono { font-family: var(--mono); font-size: 12px; }
 .table-wrap { border: 1px solid var(--border-lighter); border-radius: 8px; overflow: auto; max-height: 430px; }
 table.ch { width: 100%; border-collapse: separate; border-spacing: 0; }
 table.ch th {
-  position: sticky; top: 0; z-index: 2; text-align: left; white-space: nowrap;
+  position: -webkit-sticky; position: sticky; top: 0; z-index: 2; text-align: left; white-space: nowrap;
   background: #fafbfd; color: var(--secondary); font-weight: 500; font-size: 11px;
   padding: 9px 12px; border-bottom: 1px solid var(--border-lighter);
 }

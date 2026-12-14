@@ -361,6 +361,43 @@ func TestStopWithoutAutoSave(t *testing.T) {
 	}
 }
 
+func TestStopDiscardDoesNotSave(t *testing.T) {
+	cfg := testConfig(t)
+	ctrl, backend := newTestController(t, cfg)
+	if err := ctrl.Start(context.Background()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	if err := ctrl.StopWithOptions(context.Background(), StopOptions{Discard: true}); err != nil {
+		t.Fatalf("StopWithOptions: %v", err)
+	}
+	st := ctrl.Status()
+	if st.State != StateCompleted || st.SaveStage != "skipped" || st.SavePath != "" {
+		t.Fatalf("丢弃采集后状态异常: %+v", st)
+	}
+	if backend.count("SaveCapture") != 0 {
+		t.Fatalf("Discard=true 不应调用 SaveCapture")
+	}
+}
+
+func TestStopForceSaveWhenAutoSaveDisabled(t *testing.T) {
+	cfg := testConfig(t)
+	cfg.Output.AutoSave = false
+	ctrl, backend := newTestController(t, cfg)
+	if err := ctrl.Start(context.Background()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	if err := ctrl.StopWithOptions(context.Background(), StopOptions{ForceSave: true}); err != nil {
+		t.Fatalf("StopWithOptions: %v", err)
+	}
+	st := ctrl.Status()
+	if st.State != StateCompleted || st.SaveStage != "saved" || !strings.HasSuffix(st.SavePath, ".sal") {
+		t.Fatalf("强制保存后状态异常: %+v", st)
+	}
+	if backend.count("SaveCapture") != 1 {
+		t.Fatalf("ForceSave=true 应调用 SaveCapture")
+	}
+}
+
 func TestWaitErrorMovesToError(t *testing.T) {
 	cfg := testConfig(t)
 	cfg.Capture.Mode = config.ModeTimed
