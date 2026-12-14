@@ -48,7 +48,15 @@ func main() {
 	}
 	defer closeServer()
 
-	go func() { _ = ensureService() }()
+	ensureShellIntegration()
+	if _, err := serviceBinaryPath(); err != nil {
+		desktopLogf("准备运行时 CLI 失败: %v", err)
+	}
+	go func() {
+		if err := ensureService(); err != nil {
+			desktopLogf("ensureService 失败: %v", err)
+		}
+	}()
 
 	width, height := windowSize()
 	wv := webview2.NewWithOptions(webview2.WebViewOptions{
@@ -239,6 +247,16 @@ func handleWindowsIPC(payload string) any {
 		return restartServiceReply(req.Mode, req.MultiPath, req.Force)
 	case "app.info":
 		return appInfoReply()
+	case "log.write":
+		if len(msg.Args) == 0 {
+			return map[string]any{"ok": false, "error": "缺少日志参数"}
+		}
+		var req logRequest
+		if err := json.Unmarshal(msg.Args[0], &req); err != nil {
+			return map[string]any{"ok": false, "error": err.Error()}
+		}
+		handleLogRequest(req)
+		return map[string]any{"ok": true}
 	case "ping":
 		return "pong"
 	default:
@@ -253,6 +271,7 @@ func fatal(message string) {
 		fmt.Fprintf(f, "%s %s\n", time.Now().Format(time.RFC3339), message)
 		_ = f.Close()
 	}
+	desktopLogf("fatal: %s", message)
 	user32 := windows.NewLazySystemDLL("user32.dll")
 	messageBox := user32.NewProc("MessageBoxW")
 	title, _ := syscall.UTF16PtrFromString("Saleae 自动抓波控制器")

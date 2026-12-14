@@ -6,6 +6,7 @@
 ## 目录
 
 - 根目录 Go 文件：桌面壳、服务/Headless 生命周期、配置与 IPC。
+  平台文件以 `_darwin`/`_windows` 后缀区分；完整分组见 `doc.go` 包注释。
 - `web/`：HTML + 拆分后的 CSS/JS。
 - `macservice/`：macOS 11 服务构建副本，内部包需与 controller 同步。
 - `scripts/`：构建、打包和图标工具。

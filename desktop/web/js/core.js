@@ -22,6 +22,10 @@
     capsKind: '',
     online: false,
     pending: false,
+    lastPollError: '',
+    configSeq: 0,
+    configDirty: false,
+    configSynced: false,
     page: 'capture',
     logs: [],
     lastSeq: 0,
@@ -54,11 +58,6 @@
   };
 
   /* ---------------- utilities ---------------- */
-  function esc(s) {
-    return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => (
-      { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
-    ));
-  }
   function num(v, fallback = 0) {
     const n = Number(v);
     return Number.isFinite(n) ? n : fallback;
@@ -78,9 +77,6 @@
     })[s] || '未连接';
   }
   function modeLabel(m) { return MODE_TEXT[m] || 'Looping'; }
-  function triggerLabel(t) {
-    return ({ falling: '下降沿', pulse_high: '高脉冲', pulse_low: '低脉冲' })[t] || '上升沿';
-  }
   function compactPath(p, max = 90) {
     if (!p) return '';
     if (p.length <= max) return p;
@@ -120,17 +116,33 @@
       return raw ? JSON.parse(raw) : null;
     } catch (_) { return null; }
   }
+  let configWriteChain = Promise.resolve();
+  function queueConfigWrite(task) {
+    const run = configWriteChain.then(task, task);
+    configWriteChain = run.then(() => {}, () => {});
+    return run;
+  }
+  function currentConfigForService() {
+    try { return collectConfig(); } catch (_) {
+      return state.cfg ? clone(state.cfg) : null;
+    }
+  }
   async function restoreSavedConfig() {
     if (state.restored) return;
     state.restored = true;
     const saved = readSavedConfig();
-    if (!saved || typeof saved !== 'object') return;
-    try {
-      const next = normalizeConfig(saved);
-      const applied = await api('PUT', '/api/v1/config', next, 12000);
-      state.cfg = normalizeConfig(applied || next);
-      fillConfigWidgets();
-      setConfigFeedback('已恢复上次使用的配置。');
-    } catch (_) { /* keep the service configuration */ }
+    if (!saved || typeof saved !== 'object' || state.configDirty) return;
+    const seq = state.configSeq;
+    await queueConfigWrite(async () => {
+      if (state.configDirty || seq !== state.configSeq) return;
+      try {
+        const next = normalizeConfig(saved);
+        const applied = await api('PUT', '/api/v1/config', next, 12000);
+        if (state.configDirty || seq !== state.configSeq) return;
+        state.cfg = normalizeConfig(applied || next);
+        fillConfigWidgets();
+        setConfigFeedback('已恢复上次使用的配置。');
+      } catch (_) { /* keep the service configuration */ }
+    });
   }
 

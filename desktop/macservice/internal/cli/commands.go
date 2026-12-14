@@ -101,6 +101,8 @@ func runStop(args []string, opts Options) int {
 	fs.SetOutput(opts.Stderr)
 	fs.StringVar(&opts.API, "api", "", "服务地址")
 	fs.StringVar(&opts.Save, "save", "", "保存路径（覆盖配置中的命名规则）")
+	fs.BoolVar(&opts.Discard, "discard", false, "停止但不保存本次采集")
+	fs.BoolVar(&opts.ForceSave, "force-save", false, "停止并按当前输出配置保存")
 	fs.BoolVar(&opts.JSON, "json", false, "JSON 输出")
 	fs.StringVar(&opts.Session, "session", "", "多会话服务中的会话名称")
 	fs.BoolVar(&opts.All, "all", false, "停止并保存多会话服务中的全部会话")
@@ -111,8 +113,16 @@ func runStop(args []string, opts Options) int {
 		fmt.Fprintln(opts.Stderr, "--session 与 --all 不能同时使用")
 		return 2
 	}
+	if opts.Discard && (opts.Save != "" || opts.ForceSave) {
+		fmt.Fprintln(opts.Stderr, "--discard 不能与 --save/--force-save 同时使用")
+		return 2
+	}
+	if opts.Save != "" && opts.ForceSave {
+		fmt.Fprintln(opts.Stderr, "--save 与 --force-save 不能同时使用")
+		return 2
+	}
 	if opts.All && opts.Save != "" {
-		fmt.Fprintln(opts.Stderr, "--all 不支持 --save；每个会话使用自己的 output 配置")
+		fmt.Fprintln(opts.Stderr, "--all 不支持 --save；请用 --force-save 或逐会话保存")
 		return 2
 	}
 	apiAddr := resolveAPIAddress(opts.API, nil)
@@ -126,8 +136,9 @@ func runStop(args []string, opts Options) int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	defer cancel()
+	stopOpts := core.StopOptions{SavePath: opts.Save, Discard: opts.Discard, ForceSave: opts.ForceSave}
 	if opts.All {
-		results, stopErr := client.StopAllSessions(ctx)
+		results, stopErr := client.StopAllSessionsWithOptions(ctx, stopOpts)
 		if stopErr != nil {
 			fmt.Fprintln(opts.Stderr, "停止全部会话失败:", stopErr)
 			return 1
@@ -135,14 +146,14 @@ func runStop(args []string, opts Options) int {
 		return printResults(opts, results, "全部会话停止结果")
 	}
 	if opts.Session != "" {
-		st, stopErr := client.StopSession(ctx, opts.Session, opts.Save)
+		st, stopErr := client.StopSessionWithOptions(ctx, opts.Session, stopOpts)
 		if stopErr != nil {
 			fmt.Fprintln(opts.Stderr, "停止会话失败:", stopErr)
 			return 1
 		}
 		return printStatus(opts, st, "会话 "+opts.Session+" 已停止")
 	}
-	st, err := client.Stop(ctx, opts.Save)
+	st, err := client.StopWithOptions(ctx, stopOpts)
 	if err != nil {
 		fmt.Fprintln(opts.Stderr, "停止采集失败:", err)
 		return 1

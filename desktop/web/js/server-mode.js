@@ -257,21 +257,23 @@
     state.applyingServer = true;
     state.pendingServer = false;
     try {
-      let cfg;
-      try { cfg = collectConfig(); } catch (_) { cfg = clone(state.cfg); }
-      cfg.logic2.address = addr;
-      const applied = await api('PUT', '/api/v1/config', cfg, 12000);
-      state.cfg = normalizeConfig(applied || cfg);
-      persistConfig(state.cfg);
-      if (!state.multiMode) autoSaveYaml(state.cfg);
-      const st = await api('POST', '/api/v1/connect', { address: addr }, 20000);
-      state.status = st || state.status;
-      $('logicAddress').value = addr;
-      $('captureError').textContent = '';
-      flash('captureMsg', `服务器：${state.serverMode} · ${addr}`, 'ok');
-      toast(`${state.serverMode} 已连接`, 'ok');
-      renderServerMode();
-      await pollStatus();
+      await queueConfigWrite(async () => {
+        let cfg;
+        try { cfg = collectConfig(); } catch (_) { cfg = clone(state.cfg); }
+        cfg.logic2.address = addr;
+        const applied = await api('PUT', '/api/v1/config', cfg, 12000);
+        state.cfg = normalizeConfig(applied || cfg);
+        persistConfig(state.cfg);
+        if (!state.multiMode) autoSaveYaml(state.cfg);
+        const st = await api('POST', '/api/v1/connect', { address: addr }, 20000);
+        state.status = st || state.status;
+        $('logicAddress').value = addr;
+        $('captureError').textContent = '';
+        flash('captureMsg', `服务器：${state.serverMode} · ${addr}`, 'ok');
+        toast(`${state.serverMode} 已连接`, 'ok');
+        renderServerMode();
+        await pollStatus();
+      });
     } catch (e) {
       flash('captureError', e.message, 'err');
       toast(e.message, 'err', 6000);

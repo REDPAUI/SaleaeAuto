@@ -73,6 +73,7 @@ func ensureHeadlessServer(req headlessRequest) map[string]any {
 	if req.AllowUncalibrated {
 		args = append(args, "--allow-uncalibrated-devices")
 	}
+	desktopLogf("启动 Headless server: %s args=%v", path, args)
 	cmd := exec.Command(path, args...)
 	cmd.Dir = dir
 	if headlessLogFile != nil {
@@ -81,6 +82,7 @@ func ensureHeadlessServer(req headlessRequest) map[string]any {
 	}
 	configureServiceProcess(cmd)
 	if err := cmd.Start(); err != nil {
+		desktopLogf("启动 Headless server 失败: %v", err)
 		return map[string]any{"ok": false, "error": "启动 Headless server 失败: " + err.Error()}
 	}
 	headlessCmd = cmd
@@ -95,8 +97,10 @@ func ensureHeadlessServer(req headlessRequest) map[string]any {
 	}
 	stopHeadlessLocked()
 	if tail != "" {
+		desktopLogf("Headless server 未就绪: %s", tail)
 		return map[string]any{"ok": false, "error": "Headless server 未就绪: " + tail}
 	}
+	desktopLogf("Headless server 未在预期时间内监听 %s", addr)
 	return map[string]any{"ok": false, "error": "Headless server 未在预期时间内监听 " + addr}
 }
 
@@ -120,14 +124,24 @@ func stopHeadlessLocked() {
 	}
 }
 
-// shutdownServices stops services this app started. If a capture is running the
-// controller (and the headless server it needs) is left running to finish save.
+var shutdownOnce sync.Once
+
+// shutdownServices 关闭本应用启动的服务。若控制器归本应用所有，先请求停止
+// 并保存采集，再终止进程；外部控制器不会被误杀。
 func shutdownServices() {
-	if serviceCapturing() {
-		return
-	}
-	stopOwnedService()
-	stopHeadlessServer()
+	shutdownOnce.Do(func() {
+		svcMu.Lock()
+		owned := svcOwned
+		svcMu.Unlock()
+		if owned {
+			gracefulStopCapture()
+		}
+		svcMu.Lock()
+		stopOwnedLocked()
+		svcMu.Unlock()
+		stopHeadlessServer()
+		cleanupServiceRuntime()
+	})
 }
 
 func isLoopbackHost(host string) bool {
@@ -176,11 +190,10 @@ func headlessEnsureFromData(data any) map[string]any {
 	if err != nil {
 		return map[string]any{"ok": false, "error": err.Error()}
 	}
-	if err := json.Unmarshal(payload, &[]any{}); err == nil {
-		var args []json.RawMessage
-		if err := json.Unmarshal(payload, &args); err == nil && len(args) > 0 {
-			return headlessEnsureReply(args[0])
-		}
+	// Energy IPC 可能传对象，也可能传 [对象]；前者直接解析，后者取第一个参数。
+	var args []json.RawMessage
+	if err := json.Unmarshal(payload, &args); err == nil && len(args) > 0 {
+		return headlessEnsureReply(args[0])
 	}
 	return headlessEnsureReply(payload)
 }

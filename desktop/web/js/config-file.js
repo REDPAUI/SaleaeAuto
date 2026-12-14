@@ -9,7 +9,7 @@
     const key = 'saleae.configPath.' + mode;
     try {
       if (localStorage.getItem(key) !== null) return;
-      const result = await ipcCall('config.default', [{ mode }]);
+      const result = await ipcCallWithTimeout('config.default', [{ mode }], 5000);
       if (!result || !result.ok || !result.path) return;
       state.configPaths[mode] = result.path;
       if (mode === state.serverMode) state.configPath = result.path;
@@ -93,10 +93,15 @@
     if (!result || !result.ok) throw new Error((result && result.error) || '读取配置文件失败');
     if (!state.online) throw new Error('控制器服务未连接，无法应用 YAML 配置');
     const next = normalizeConfig(result.config);
-    const applied = await api('PUT', '/api/v1/config', next, 15000);
-    state.cfg = normalizeConfig(applied || next);
-    fillConfigWidgets();
-    persistConfig(state.cfg);
+    const seq = ++state.configSeq;
+    state.configDirty = true;
+    await queueConfigWrite(async () => {
+      const applied = await api('PUT', '/api/v1/config', next, 15000);
+      if (seq !== state.configSeq) return;
+      state.cfg = normalizeConfig(applied || next);
+      fillConfigWidgets();
+      persistConfig(state.cfg);
+    });
     return result.path;
   }
   async function loadConfigFile() {
@@ -120,6 +125,8 @@
     }
   }
   async function preloadYamlForStartup(path) {
+    state.configSeq++;
+    state.configDirty = false;
     const result = await ipcCall('config.read', [{ path, mode: state.serverMode }]);
     if (!result || !result.ok) {
       const message = (result && result.error) || '读取失败';

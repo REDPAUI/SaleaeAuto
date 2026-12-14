@@ -70,7 +70,7 @@ GO_SERVICE_ARM=/path/go1.24.13/bin/go \
 6. 自动运行 `desktop/scripts/check-macos-release.py`，校验
    `NSPrincipalClass=TCocoaApplication`、双架构、最低系统、双切片签名和
    bundle `_CodeSignature`；失败则不出包。
-7. 输出 `desktop/dist/SaleaeCaptureController-macos-universal-0.2.1.tar.gz`。
+7. 输出 `desktop/dist/SaleaeCaptureController-macos-universal-0.2.23.tar.gz`。
 
 预签名包启动时只执行 `xattr -cr`、补执行权限并 `open`；如果包没有
 `Contents/_CodeSignature`，启动脚本才用系统自带 `codesign` 补签。
@@ -91,6 +91,6 @@ Apple Silicon 11.0。
 
 ## 版本与兼容性
 
-- 应用版本：`0.2.1`（`desktop/api_proxy.go`、Info.plist、包名）。
+- 应用版本：`0.2.23`（`desktop/api_proxy.go`、Info.plist、包名）。
 - 协议：Saleae Automation API 1.0.0。
 - 不改变产物命名、目录和已有命令行入口，除非同步更新本文档与 README。

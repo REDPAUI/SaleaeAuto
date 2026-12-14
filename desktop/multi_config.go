@@ -46,8 +46,13 @@ func readMultiConfigReply(path string) map[string]any {
 		if !ok {
 			return map[string]any{"ok": false, "error": fmt.Sprintf("sessions[%d] 格式无效", i)}
 		}
-		name := strings.TrimSpace(fmt.Sprint(entry["name"]))
-		configRel := strings.TrimSpace(fmt.Sprint(entry["config"]))
+		name, _ := entry["name"].(string)
+		name = strings.TrimSpace(name)
+		if name == "" {
+			name = fmt.Sprintf("session-%d", i+1)
+		}
+		configRel, _ := entry["config"].(string)
+		configRel = strings.TrimSpace(configRel)
 		configPath := configRel
 		if configPath == "" {
 			return map[string]any{"ok": false, "error": fmt.Sprintf("sessions[%d] 缺少 config 路径", i)}
@@ -59,12 +64,8 @@ func readMultiConfigReply(path string) map[string]any {
 		if err != nil {
 			return map[string]any{"ok": false, "error": fmt.Sprintf("读取设备 %q 的 YAML 失败: %v", name, err)}
 		}
-		cfgJSON, err := json.Marshal(cfgValue)
+		cfgany, err := yamlValueToJSON(cfgValue)
 		if err != nil {
-			return map[string]any{"ok": false, "error": err.Error()}
-		}
-		var cfgany any
-		if err := json.Unmarshal(cfgJSON, &cfgany); err != nil {
 			return map[string]any{"ok": false, "error": err.Error()}
 		}
 		devices = append(devices, map[string]any{"name": name, "config_path": configPath, "config": cfgany})

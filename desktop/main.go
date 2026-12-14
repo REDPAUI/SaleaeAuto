@@ -41,7 +41,16 @@ func main() {
 	ipc.On("multi.read", handleMultiRead)
 	ipc.On("multi.write", handleMultiWrite)
 	ipc.On("service.restart", handleServiceRestart)
+	ipc.On("log.write", handleLogWrite)
 
-	go func() { _ = ensureService() }()
+	ensureShellIntegration()
+	if _, err := serviceBinaryPath(); err != nil {
+		desktopLogf("准备运行时 CLI 失败: %v", err)
+	}
+	go func() {
+		if err := ensureService(); err != nil {
+			desktopLogf("ensureService 失败: %v", err)
+		}
+	}()
 	wv.Run(&MainForm)
 }

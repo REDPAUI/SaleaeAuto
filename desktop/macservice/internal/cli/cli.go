@@ -14,16 +14,18 @@ const DefaultAPIAddress = "127.0.0.1:8765"
 
 // Options are shared by the subcommands.
 type Options struct {
-	API     string
-	Config  string
-	Save    string
-	Mock    bool
-	NoSpawn bool
-	JSON    bool
-	Session string
-	All     bool
-	Stdout  io.Writer
-	Stderr  io.Writer
+	API       string
+	Config    string
+	Save      string
+	Discard   bool
+	ForceSave bool
+	Mock      bool
+	NoSpawn   bool
+	JSON      bool
+	Session   string
+	All       bool
+	Stdout    io.Writer
+	Stderr    io.Writer
 }
 
 // Run executes the CLI subcommands and returns a process exit code.
@@ -58,9 +60,9 @@ func printUsage(w io.Writer) {
   capture-controller start   [--config config.yaml] [--api host:port] [--mock] [--no-spawn] [--json]
   capture-controller start   --session 名称 [--api host:port] [--json]
   capture-controller start   --all [--api host:port] [--json]
-  capture-controller stop    [--save 输出.sal] [--api host:port] [--json]
-  capture-controller stop    --session 名称 [--save 输出.sal] [--api host:port] [--json]
-  capture-controller stop    --all [--api host:port] [--json]
+  capture-controller stop    [--save 输出.sal | --force-save | --discard] [--api host:port] [--json]
+  capture-controller stop    --session 名称 [--save 输出.sal | --force-save | --discard] [--api host:port] [--json]
+  capture-controller stop    --all [--force-save | --discard] [--api host:port] [--json]
   capture-controller status  [--api host:port] [--json]
   capture-controller status  --session 名称 [--api host:port] [--json]
   capture-controller sessions [--api host:port] [--json]
@@ -71,5 +73,7 @@ func printUsage(w io.Writer) {
   服务地址优先级: --api > 环境变量 CAPTURE_CONTROLLER_API > 配置文件 api.address > `+DefaultAPIAddress+`
   start 在服务未运行时会尝试拉起同目录下的 capture-controller 服务（--no-spawn 可禁用）。
   --session/--all 用于 serve --multi sessions.yaml 启动的多会话服务，不会自动拉起服务。
+  stop 默认按 output.auto_save；--discard 停止但不保存；--force-save 强制保存；
+  --save 指定保存路径。命令行不会弹出确认，执行即生效。
 `)
 }

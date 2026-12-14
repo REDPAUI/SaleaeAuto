@@ -13,6 +13,7 @@ import (
 
 	"github.com/w52bai/saleae-auto/capture-controller/internal/config"
 	"github.com/w52bai/saleae-auto/capture-controller/internal/core"
+	"github.com/w52bai/saleae-auto/capture-controller/internal/httpx"
 	"github.com/w52bai/saleae-auto/capture-controller/internal/logging"
 	"github.com/w52bai/saleae-auto/capture-controller/internal/mock"
 )
@@ -162,7 +163,7 @@ func TestInvalidConfigReturns400(t *testing.T) {
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("状态码 = %d，期望 400", resp.StatusCode)
 	}
-	var eb errorBody
+	var eb httpx.ErrorBody
 	if err = json.NewDecoder(resp.Body).Decode(&eb); err != nil {
 		t.Fatal(err)
 	}
@@ -180,6 +181,91 @@ func TestLoopbackOnly(t *testing.T) {
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("非回环访问状态码 = %d，期望 403", rec.Code)
+	}
+}
+
+func TestClientLogEndpoint(t *testing.T) {
+	srv, ctrl, _ := newTestServer(t)
+	before := ctrl.LastLogSeq()
+	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/v1/logs", strings.NewReader(`{"level":"error","message":"界面测试错误"}`))
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("状态码 = %d，期望 200", resp.StatusCode)
+	}
+	found := false
+	for _, e := range ctrl.Logs(before) {
+		if strings.Contains(e.Message, "界面测试错误") && e.Level == "ERROR" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("界面错误未进入控制器日志")
+	}
+}
+
+func TestStopDiscardDoesNotCreateFile(t *testing.T) {
+	srv, ctrl, outDir := newTestServer(t)
+	ctx := context.Background()
+	if err := ctrl.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/v1/capture/stop", strings.NewReader(`{"discard":true}`))
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("停止失败: HTTP %d", resp.StatusCode)
+	}
+	var st core.Status
+	if err = json.NewDecoder(resp.Body).Decode(&st); err != nil {
+		t.Fatal(err)
+	}
+	if st.State != core.StateCompleted || st.SavePath != "" || st.SaveStage != "skipped" {
+		t.Fatalf("丢弃后状态异常: %+v", st)
+	}
+	if entries, _ := os.ReadDir(outDir); len(entries) != 0 {
+		t.Fatalf("discard 不应生成文件，实际 %d 个", len(entries))
+	}
+}
+
+func TestStopForceSaveWhenAutoSaveDisabled(t *testing.T) {
+	srv, ctrl, outDir := newTestServer(t)
+	ctx := context.Background()
+	cfg := ctrl.Config()
+	cfg.Output.AutoSave = false
+	if err := ctrl.ApplyConfig(ctx, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if err := ctrl.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/v1/capture/stop", strings.NewReader(`{"force_save":true}`))
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("停止失败: HTTP %d", resp.StatusCode)
+	}
+	var st core.Status
+	if err = json.NewDecoder(resp.Body).Decode(&st); err != nil {
+		t.Fatal(err)
+	}
+	if st.SavePath == "" || st.SaveStage != "saved" {
+		t.Fatalf("强制保存后状态异常: %+v", st)
+	}
+	if entries, _ := os.ReadDir(outDir); len(entries) == 0 {
+		t.Fatal("force_save 应生成输出文件")
 	}
 }
 

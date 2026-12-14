@@ -4,6 +4,60 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Saleae 自动抓波控制器</title>
+<script>
+(function () {
+  function report(message) {
+    try {
+      if (window.ipc && typeof window.ipc.emit === 'function') {
+        window.ipc.emit('log.write', [{ level: 'error', message: String(message) }], function () {});
+      }
+    } catch (e) {}
+  }
+  window.__reportClientError = report;
+
+  function detailOf(err, fallback) {
+    if (err && (err.stack || err.message)) return err.stack || err.message;
+    return fallback || String(err || 'unknown');
+  }
+
+  window.addEventListener('error', function (e) {
+    report('JS: ' + detailOf(e.error, e.message || 'script error') + ' @ ' + (e.filename || '') + ':' + (e.lineno || 0));
+  });
+  window.addEventListener('unhandledrejection', function (e) {
+    report('Promise: ' + detailOf(e.reason, 'unhandled rejection'));
+  });
+
+  try {
+    var origAdd = EventTarget.prototype.addEventListener;
+    EventTarget.prototype.addEventListener = function (type, listener, options) {
+      if (typeof listener !== 'function') return origAdd.call(this, type, listener, options);
+      var wrapped = function (e) {
+        try { return listener.call(this, e); }
+        catch (err) {
+          report('listener(' + type + '): ' + detailOf(err));
+          throw err;
+        }
+      };
+      return origAdd.call(this, type, wrapped, options);
+    };
+  } catch (e) {}
+
+  try {
+    var origSetTimeout = window.setTimeout;
+    window.setTimeout = function (fn, ms) {
+      if (typeof fn !== 'function') return origSetTimeout.apply(window, arguments);
+      var args = Array.prototype.slice.call(arguments, 2);
+      return origSetTimeout.call(window, function () {
+        try { return fn.apply(this, args); }
+        catch (err) {
+          report('timer: ' + detailOf(err));
+          throw err;
+        }
+      }, ms);
+    };
+  } catch (e) {}
+})();
+</script>
 <link rel="stylesheet" href="css/base.css">
   <link rel="stylesheet" href="css/layout.css">
   <link rel="stylesheet" href="css/components.css">
@@ -13,7 +67,7 @@
 <div class="app">
   <header class="topbar">
     <div class="brand">
-      <div class="logo">S</div>
+      <div class="logo"><svg viewBox="92 92 840 840" aria-hidden="true"><path d="M176 512H296L372 352L458 704L548 250L638 642L710 512H848" fill="none" stroke="#fff" stroke-width="128" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
       <div class="brand-text"><b>SALEAE</b><span>CAPTURE CONTROLLER</span></div>
     </div>
     <div class="status-pill state-offline" id="topStatus"><span class="dot"></span><span id="topStatusText">服务连接中</span></div>
@@ -26,7 +80,12 @@
       </button>
     </div>
     <div class="top-timer"><span>计时</span><b id="timerLabel">00:00:00</b></div>
-    <button class="btn primary primary-action" id="primaryBtn">开始采集</button>
+    <div class="capture-actions" id="captureActions">
+      <button class="btn" id="startBtn">开始</button>
+      <button class="btn plain-danger" id="stopBtn">停止</button>
+      <button class="btn primary" id="saveStopBtn">保存并停止</button>
+    </div>
+    <button class="btn primary primary-action" id="navActionBtn" style="display:none">返回多设备</button>
   </header>
 
   <aside class="sidebar">
@@ -360,7 +419,7 @@
     <!-- 自动化 -->
     <section class="page" id="page-automation">
       <div class="page-head">
-        <div><h1>自动化</h1><p>终端 CLI 与 HTTP API 直接控制应用正在运行的服务，可用于脚本或 CI。</p></div>
+        <div><h1>自动化</h1><p>终端 saleae 命令与 HTTP API 直接控制应用正在运行的服务；先在服务器选择中确定 Logic 2 单设备或 Headless 多会话模式。</p></div>
         <div class="head-actions"><button class="btn js-apply-config">应用当前配置</button></div>
       </div>
       <div class="grid grid-2">
@@ -382,7 +441,11 @@ GET  /api/v1/config
 PUT  /api/v1/config
 POST /api/v1/connect
 GET  /api/v1/logs
+POST /api/v1/logs
+GET  /api/v1/calibration
 GET  /api/v1/sessions
+POST /api/v1/sessions/start-all
+POST /api/v1/sessions/stop-all
 GET  /api/v1/sessions/{name}/config
 PUT  /api/v1/sessions/{name}/config
 POST /api/v1/sessions/{name}/start
@@ -391,13 +454,13 @@ POST /api/v1/sessions/{name}/stop</div>
           <details class="details-block">
             <summary>curl 示例（脚本 / CI）</summary>
             <div class="code-block" id="apiCommands">正在生成示例…</div>
-            <div class="desc">start 不传请求体时使用控制器当前配置；多设备请调用对应会话接口。</div>
+            <div class="desc">start 不传请求体时使用控制器当前配置；stop 默认按 output.auto_save，discard 不保存，force_save 强制保存；多设备调用对应会话或 stop-all 接口。</div>
           </details>
         </div>
         <div class="card">
           <div class="card-head"><h3>终端控制</h3><span class="badge info">应用运行时</span></div>
           <div class="field">
-            <label>控制器 CLI 路径</label>
+            <label>当前运行时 CLI 路径（命令不可用时可直接使用）</label>
             <div class="path-row">
               <input type="text" id="cliPath" class="mono" readonly placeholder="启动应用后自动获取">
               <button class="btn" id="cliCopyBtn">复制路径</button>
@@ -407,15 +470,15 @@ POST /api/v1/sessions/{name}/stop</div>
           <div class="code-block" id="cliCommands">正在读取 CLI 路径…</div>
           <div class="trigger-note" style="margin-top:14px">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
-            <span>Logic 2 与 Headless 使用同一组终端命令：开始、停止、停止并保存。命令直接控制应用已拉起、已在 8765 端口运行的控制器，不需要再执行 serve；应用退出后命令会提示服务未运行。</span>
+            <span>应用启动时自动安装 saleae 命令（capture-controller 为别名）。Logic 2 为单设备模式；Headless 支持 1–4 个会话，用 --session 或 --all 控制。命令直接操作 8765 上的控制器；关闭应用后运行时 CLI 和命令路径会清理，重新打开应用即可恢复。</span>
           </div>
           <div id="multiCliSection" style="display:none;margin-top:16px">
-            <div class="card-head"><h3>多设备示例</h3><span class="badge info">--multi</span></div>
+            <div class="card-head"><h3>Headless 多设备示例</h3><span class="badge info">--multi</span></div>
             <div class="code-block" id="multiCliCommands">正在生成多设备示例…</div>
             <div class="head-actions" style="margin-top:10px">
               <button class="btn sm" id="multiCliCopyBtn">复制多设备命令</button>
             </div>
-            <div class="desc">单会话用 --session；全部会话用 --all。--all 不支持 --save，每个会话按自己的输出配置保存。</div>
+            <div class="desc">单会话用 --session（只有 1 台设备也用它）；全部会话用 --all；--discard 不保存，--force-save 按各自输出配置保存；--all 不支持 --save 路径。Logic 2 模式不使用 --session/--all。</div>
           </div>
         </div>
       </div>
@@ -491,7 +554,7 @@ POST /api/v1/sessions/{name}/stop</div>
       </div>
       <div class="card">
         <div class="about-hero">
-          <div class="logo">S</div>
+          <div class="logo"><svg viewBox="92 92 840 840" aria-hidden="true"><path d="M176 512H296L372 352L458 704L548 250L638 642L710 512H848" fill="none" stroke="#fff" stroke-width="128" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
           <div>
             <h2>Saleae 自动抓波控制器</h2>
             <p>Energy WV · HTML/CSS/JS 响应式界面 · Automation API 1.0.0</p>
@@ -501,11 +564,13 @@ POST /api/v1/sessions/{name}/stop</div>
           <div class="info-item"><div class="k">应用版本</div><div class="v" id="aboutVersion">—</div></div>
           <div class="info-item"><div class="k">控制器版本</div><div class="v" id="aboutAppVersion">—</div></div>
           <div class="info-item"><div class="k">API 版本</div><div class="v" id="aboutAPIVersion">—</div></div>
+          <div class="info-item"><div class="k">Headless 版本</div><div class="v" id="aboutHeadlessVersion" title="配套的 logic_automation_server 版本">2.4.45-insider.1</div></div>
           <div class="info-item"><div class="k">运行平台</div><div class="v" id="aboutPlatform">—</div></div>
           <div class="info-item"><div class="k">服务器模式</div><div class="v" id="aboutServerMode">—</div></div>
           <div class="info-item"><div class="k">Logic 2 地址</div><div class="v" id="aboutLogic">—</div></div>
           <div class="info-item"><div class="k">服务地址</div><div class="v" id="aboutService">—</div></div>
         </div>
+        <div style="margin-top:10px;color:var(--placeholder);font-size:11px">请下载配套版本的 logic_automation_server；Headless 版本不匹配可能导致无法连接或采集异常。</div>
       </div>
 
       <div class="card" style="margin-top:16px">
@@ -539,7 +604,7 @@ POST /api/v1/sessions/{name}/stop</div>
 <div class="overlay mode-overlay" id="modeOverlay">
   <div class="mode-modal" role="dialog" aria-modal="true" aria-labelledby="modeTitle">
     <div class="mode-head">
-      <div class="logo">S</div>
+      <div class="logo"><svg viewBox="92 92 840 840" aria-hidden="true"><path d="M176 512H296L372 352L458 704L548 250L638 642L710 512H848" fill="none" stroke="#fff" stroke-width="128" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
       <div>
         <h2 id="modeTitle">选择服务器</h2>
         <p>本次采集连接哪一种 Saleae Automation Server？</p>

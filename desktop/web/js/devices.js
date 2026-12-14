@@ -55,12 +55,6 @@
     const max = analogRateMax(kind, aCount);
     return base.filter((r) => !max || r <= max);
   }
-  function coerceRate(current, allowed) {
-    if (!allowed.length || !current) return current;
-    if (allowed.includes(current)) return current;
-    const lower = allowed.find((r) => r < current);
-    return lower || allowed[allowed.length - 1];
-  }
   function formatRate(v) {
     if (!v) return '0';
     if (v >= 1e6 && v % 1e6 === 0) return `${v / 1e6} MS/s`;

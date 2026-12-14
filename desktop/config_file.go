@@ -69,6 +69,19 @@ func readYAMLValue(path string) (any, error) {
 	return value, nil
 }
 
+// yamlValueToJSON 将 YAML 解析结果转成 JSON 可传输的 map/slice 结构。
+func yamlValueToJSON(value any) (any, error) {
+	normalized, err := json.Marshal(value)
+	if err != nil {
+		return nil, err
+	}
+	var out any
+	if err := json.Unmarshal(normalized, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func writeYAMLValue(path string, value any) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
@@ -101,12 +114,8 @@ func readConfigFileReply(path, mode string) map[string]any {
 	if err := yaml.Unmarshal(data, &value); err != nil {
 		return map[string]any{"ok": false, "error": fmt.Sprintf("解析 YAML 失败: %v", err)}
 	}
-	normalized, err := json.Marshal(value)
+	config, err := yamlValueToJSON(value)
 	if err != nil {
-		return map[string]any{"ok": false, "error": err.Error()}
-	}
-	var config any
-	if err := json.Unmarshal(normalized, &config); err != nil {
 		return map[string]any{"ok": false, "error": err.Error()}
 	}
 	return map[string]any{"ok": true, "path": path, "config": config}

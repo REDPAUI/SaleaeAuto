@@ -145,13 +145,18 @@ func (m *Manager) Start(ctx context.Context, name string) error {
 	return s.Ctrl.Start(ctx)
 }
 
-// Stop stops and saves one session.
+// Stop stops and saves one session with the default behavior.
 func (m *Manager) Stop(ctx context.Context, name, savePath string) error {
+	return m.StopWithOptions(ctx, name, core.StopOptions{SavePath: savePath})
+}
+
+// StopWithOptions stops one session with explicit save/discard behavior.
+func (m *Manager) StopWithOptions(ctx context.Context, name string, opts core.StopOptions) error {
 	s, err := m.Get(name)
 	if err != nil {
 		return err
 	}
-	return s.Ctrl.Stop(ctx, savePath)
+	return s.Ctrl.StopWithOptions(ctx, opts)
 }
 
 // StartAll starts every session, collecting failures instead of aborting.
@@ -168,12 +173,18 @@ func (m *Manager) StartAll(ctx context.Context) []ActionResult {
 	return out
 }
 
-// StopAll stops and saves every session, collecting failures instead of
-// aborting. Sessions that are already idle are reported without an error.
+// StopAll stops and saves every session with the default behavior.
 func (m *Manager) StopAll(ctx context.Context) []ActionResult {
+	return m.StopAllWithOptions(ctx, core.StopOptions{})
+}
+
+// StopAllWithOptions stops every session with explicit save/discard behavior,
+// collecting failures instead of aborting. Idle sessions are reported without
+// an error.
+func (m *Manager) StopAllWithOptions(ctx context.Context, opts core.StopOptions) []ActionResult {
 	out := make([]ActionResult, 0, len(m.sessions))
 	for _, s := range m.sessions {
-		err := s.Ctrl.Stop(ctx, "")
+		err := s.Ctrl.StopWithOptions(ctx, opts)
 		r := ActionResult{Name: s.Name, Status: s.Ctrl.Status()}
 		if err != nil && !errors.Is(err, core.ErrNotCapturing) {
 			r.Error = err.Error()
@@ -188,6 +199,11 @@ func (m *Manager) Shutdown(ctx context.Context) {
 	for _, s := range m.sessions {
 		s.Ctrl.Shutdown(ctx)
 	}
+}
+
+// Logf writes one entry to the shared service log.
+func (m *Manager) Logf(level logging.Level, format string, args ...any) {
+	m.log.Logf(level, format, args...)
 }
 
 // Logs returns the shared service log.
@@ -212,11 +228,18 @@ func (m *Manager) PutSessionConfig(ctx context.Context, name string, cfg config.
 	if err != nil {
 		return err
 	}
+	previous := s.Ctrl.Config()
 	if err = s.Ctrl.ApplyConfig(ctx, cfg); err != nil {
 		return err
 	}
 	if err = config.Save(s.ConfigPath, cfg); err != nil {
-		return fmt.Errorf("保存会话 %q 配置失败: %w", name, err)
+		// 请求可能已超时取消；回滚使用独立超时，避免因 ctx 失效而回滚不了。
+		rollbackCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if rollbackErr := s.Ctrl.ApplyConfig(rollbackCtx, previous); rollbackErr != nil {
+			return fmt.Errorf("保存会话 %q 配置失败: %w；回滚运行时配置也失败: %v", name, err, rollbackErr)
+		}
+		return fmt.Errorf("保存会话 %q 配置失败，已回滚运行时配置: %w", name, err)
 	}
 	s.Cfg = cfg
 	return nil
